@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="PRISM">
+  <defs>
+    <!-- One continuous spectrum across the whole gem (userSpaceOnUse), so the
+         facets read as cut glass instead of separate colour swatches. -->
+    <linearGradient id="glass" gradientUnits="userSpaceOnUse" x1="40" y1="24" x2="216" y2="236">
+      <stop offset="0" stop-color="#3fc6ff"/>
+      <stop offset="0.22" stop-color="#5f8dff"/>
+      <stop offset="0.46" stop-color="#9166ff"/>
+      <stop offset="0.68" stop-color="#e05ce8"/>
+      <stop offset="0.86" stop-color="#ff6f92"/>
+      <stop offset="1" stop-color="#ffab55"/>
+    </linearGradient>
+
+    <!-- gloss across the top face only -->
+    <linearGradient id="gloss" gradientUnits="userSpaceOnUse" x1="96" y1="30" x2="150" y2="112">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.85"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+
+    <clipPath id="shape">
+      <path d="M128 32 L214 82 V174 L128 224 L42 174 V82 Z"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#shape)">
+    <path d="M128 32 L214 82 V174 L128 224 L42 174 V82 Z" fill="url(#glass)"/>
+
+    <!-- top face catches the light; right face falls into shade -->
+    <path d="M128 32 L214 82 L128 132 L42 82 Z" fill="#ffffff" opacity="0.14"/>
+    <path d="M214 82 L128 132 V224 L214 174 Z" fill="#1b0f47" opacity="0.18"/>
+
+    <!-- gloss on the top face -->
+    <path d="M128 32 L214 82 L128 132 L42 82 Z" fill="url(#gloss)" opacity="0.55"/>
+
+    <!-- cut edges -->
+    <g fill="none" stroke="#ffffff" stroke-opacity="0.55" stroke-width="2" stroke-linejoin="round">
+      <path d="M128 32 L128 224"/>
+      <path d="M42 82 L128 132 L214 82"/>
+    </g>
+
+    <!-- inner cube: one clean V, quiet -->
+    <path d="M128 132 V180 M128 180 L84 155 M128 180 L172 155"
+          fill="none" stroke="#ffffff" stroke-opacity="0.42" stroke-width="1.8" stroke-linecap="round"/>
+  </g>
+
+  <path d="M128 32 L214 82 V174 L128 224 L42 174 V82 Z"
+        fill="none" stroke="#ffffff" stroke-opacity="0.9" stroke-width="3" stroke-linejoin="round"/>
+</svg>
