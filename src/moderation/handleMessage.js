@@ -1,0 +1,105 @@
+import { PermissionFlagsBits } from 'discord.js';
+import { accountAgeDays, truncate } from '../util/format.js';
+import { applyAction, dmUser, logCase } from '../moderation/enforce.js';
+import { resolvePenalty } from '../moderation/penalty.js';
+import { error as logError } from '../util/log.js';
+
+function isExempt(message, member, config) {
+  if (member.id === message.guild.ownerId) return true;
+  if (member.id === message.client.user.id) return true;
+  if (member.permissions.has(PermissionFlagsBits.Administrator)) return true;
+  if (config.trustedRoleIds.some((roleId) => member.roles.cache.has(roleId))) return true;
+  if (config.exemptChannelIds.includes(message.channelId)) return true;
+  if (message.channel.parentId && config.exemptChannelIds.includes(message.channel.parentId)) return true;
+  return false;
+}
+
+async function deleteMessage(message) {
+  try {
+    await message.delete();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Main per-message pipeline: scan -> delete -> punish -> log.
+ * Called for every guild message; exits immediately when the guild is disabled.
+ */
+export async function enforce({ client, message, member, findings, config }) {
+  const guild = message.guild;
+  const store = client.store;
+  const top = findings[0];
+  const severity = top.severity;
+
+  const windowStart = Date.now() - (config.escalation?.windowDays ?? 7) * 86_400_000;
+  const priorStrikes = store.countCases(guild.id, member.id, windowStart);
+
+  const penalty = resolvePenalty({
+    severity,
+    strikes: priorStrikes,
+    accountAgeDays: accountAgeDays(member.user.createdTimestamp),
+    config,
+  });
+
+  const caseId = store.reserveCaseId();
+  const reason = truncate(
+    `PRISM case #${caseId}: ${top.label}${penalty.escalated ? ` (escalated, strike ${penalty.strikes})` : ''}`,
+    480,
+  );
+
+  const deleted = config.deleteMessages ? await deleteMessage(message) : false;
+
+  const caseEntry = {
+    id: caseId,
+    guildId: guild.id,
+    userId: member.id,
+    userTag: member.user.tag,
+    channelId: message.channelId,
+    messageId: message.id,
+    type: 'automod',
+    severity,
+    category: top.category,
+    label: top.label,
+    matched: findings.map((finding) => finding.id).slice(0, 10),
+    content: message.content ? truncate(message.content, 1000) : '',
+    action: penalty.action,
+    minutes: penalty.minutes,
+    strikes: penalty.strikes,
+    escalated: penalty.escalated,
+    accountAgeDays: accountAgeDays(member.user.createdTimestamp),
+    deleted,
+  };
+
+  // DM before punishing so the user can still receive it.
+  if (penalty.action !== 'ban') {
+    await dmUser({ user: member.user, guild, entry: caseEntry, config }).catch(() => false);
+  }
+
+  const result = await applyAction({
+    guild,
+    member,
+    userId: member.id,
+    action: penalty.action,
+    minutes: penalty.minutes,
+    reason,
+  });
+
+  caseEntry.action = result.action;
+  caseEntry.minutes = result.minutes;
+  caseEntry.actionError = result.error;
+
+  store.addCase(caseEntry);
+  await logCase({ guild, config, entry: caseEntry }).catch((err) =>
+    logError('Failed to write moderation log', err?.message ?? err),
+  );
+
+  if (!config.logChannelId) {
+    logError(`Guild ${guild.id} has no log channel; case #${caseId} was not reported anywhere.`);
+  }
+
+  return caseEntry;
+}
+
+export { isExempt };

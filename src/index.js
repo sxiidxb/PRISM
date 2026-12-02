@@ -1,0 +1,129 @@
+import {
+  ActivityType,
+  Client,
+  Events,
+  GatewayIntentBits,
+  Partials,
+} from 'discord.js';
+import { assertEnv, env } from './config.js';
+import { Store } from './store.js';
+import { RaidTracker } from './raid.js';
+import { onMessageCreate } from './handlers/messageCreate.js';
+import { onMessageDelete } from './handlers/messageDelete.js';
+import { onMessageUpdate } from './handlers/messageUpdate.js';
+import { onGuildMemberAdd } from './handlers/guildMemberAdd.js';
+import { onGuildMemberRemove } from './handlers/guildMemberRemove.js';
+import { onGuildMemberUpdate } from './handlers/guildMemberUpdate.js';
+import { onInteractionCreate } from './handlers/interactionCreate.js';
+import { registerCommands } from './commands/register.js';
+import { startDashboard } from './dashboard/server.js';
+import { error, log, warn } from './util/log.js';
+
+assertEnv();
+
+const client = new Client({
+  intents: [
+    GatewayIntentBits.Guilds,
+    GatewayIntentBits.GuildMembers,
+    GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.MessageContent,
+  ],
+  partials: [Partials.Channel, Partials.Message, Partials.GuildMember],
+});
+
+client.store = new Store(env.dataFile).load();
+client.raid = new RaidTracker();
+
+client.once(Events.ClientReady, async (ready) => {
+  log(`Logged in as ${ready.user.tag} — serving ${ready.guilds.cache.size} guild(s).`);
+  log(`Data file: ${env.dataFile}`);
+
+  if (!client.options.intents.has(GatewayIntentBits.MessageContent)) {
+    warn(
+      'The Message Content intent is not enabled. PRISM cannot read messages or detect anything. ' +
+        'Enable it at https://discord.com/developers/applications -> Bot -> Privileged Gateway Intents.',
+    );
+  }
+  if (!client.options.intents.has(GatewayIntentBits.GuildMembers)) {
+    warn('The Server Members intent is not enabled; the join gate and account-age checks will not work.');
+  }
+
+  ready.user.setActivity('for CSAM & NSFW spam', { type: ActivityType.Watching });
+
+  try {
+    const result = await registerCommands({
+      token: env.token,
+      clientId: env.clientId || ready.user.id,
+      guildId: env.guildId,
+    });
+    log(
+      result.scope === 'guild'
+        ? `Registered ${result.count} commands in guild ${result.guildId}.`
+        : `Registered ${result.count} commands globally (Discord may take up to an hour to show them).`,
+    );
+  } catch (err) {
+    error(
+      'Could not register slash commands. Check CLIENT_ID and that the bot was invited with applications.commands.',
+      err.message,
+    );
+  }
+
+  client.dashboard = startDashboard(client);
+});
+
+client.on(Events.MessageCreate, (message) => {
+  onMessageCreate(client, message).catch((err) => error('Message handler failed', err));
+});
+client.on(Events.MessageDelete, (message) => {
+  onMessageDelete(client, message).catch((err) => error('Delete logger failed', err));
+});
+client.on(Events.MessageUpdate, (oldMessage, newMessage) => {
+  onMessageUpdate(client, oldMessage, newMessage).catch((err) => error('Edit logger failed', err));
+});
+client.on(Events.GuildMemberAdd, (member) => {
+  onGuildMemberAdd(client, member).catch((err) => error('Join handler failed', err));
+});
+client.on(Events.GuildMemberRemove, (member) => {
+  onGuildMemberRemove(client, member).catch((err) => error('Leave handler failed', err));
+});
+client.on(Events.GuildMemberUpdate, (oldMember, newMember) => {
+  onGuildMemberUpdate(client, oldMember, newMember).catch((err) => error('Nickname check failed', err));
+});
+client.on(Events.InteractionCreate, (interaction) => {
+  onInteractionCreate(client, interaction).catch((err) => error('Interaction handler failed', err));
+});
+
+client.on(Events.Error, (err) => error('Discord client error', err));
+client.on(Events.Warn, (message) => warn(message));
+
+process.on('unhandledRejection', (reason) => error('Unhandled rejection', reason));
+process.on('uncaughtException', (err) => error('Uncaught exception', err));
+
+let shuttingDown = false;
+async function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  log(`${signal} received, saving data and shutting down.`);
+  client.raid?.stop();
+  client.dashboard?.close?.();
+  try {
+    await client.store.flush();
+  } catch (err) {
+    error('Failed to save data during shutdown', err.message);
+  }
+  await client.destroy().catch(() => {});
+  process.exit(0);
+}
+
+process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+
+client.login(env.token).catch((err) => {
+  error('Login failed:', err.message);
+  if (/disallowed intents/i.test(err.message)) {
+    error(
+      'Enable "Message Content" and "Server Members" under Bot -> Privileged Gateway Intents in the Developer Portal.',
+    );
+  }
+  process.exit(1);
+});

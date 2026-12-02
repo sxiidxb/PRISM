@@ -1,0 +1,29 @@
+import { EmbedBuilder } from 'discord.js';
+import { codeBlock } from '../util/format.js';
+import { sendGuildLog } from '../services/guildLog.js';
+
+export async function onMessageUpdate(client, oldMessage, newMessage) {
+  if (!newMessage.guild || newMessage.author?.bot) return;
+  if (oldMessage.content === newMessage.content) return;
+
+  const config = client.store.getGuild(newMessage.guild.id);
+  if (config.modules.shield === false) return;
+  if (!config.logs.channelId || !config.logs.messageEdit) return;
+  if (newMessage.channelId === config.logs.channelId) return;
+
+  const embed = new EmbedBuilder()
+    .setColor(0xfee75c)
+    .setTitle('Message edited')
+    .setURL(newMessage.url)
+    .setDescription(`<@${newMessage.author.id}> in <#${newMessage.channelId}>`)
+    .setTimestamp();
+
+  if (oldMessage.content) {
+    embed.addFields({ name: 'Before', value: codeBlock(oldMessage.content, 900) });
+  }
+  if (newMessage.content) {
+    embed.addFields({ name: 'After', value: codeBlock(newMessage.content, 900) });
+  }
+
+  await sendGuildLog(newMessage.guild, config, embed);
+}

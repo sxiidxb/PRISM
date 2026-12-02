@@ -1,0 +1,615 @@
+const ACTION_LABELS = {
+  none: 'Log only',
+  delete: 'Delete message',
+  warn: 'Warn',
+  timeout: 'Timeout',
+  kick: 'Kick',
+  ban: 'Ban',
+};
+
+export function esc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (char) => {
+    const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+    return map[char];
+  });
+}
+
+const STYLE = `
+:root{--bg:#141010;--card:#211a18;--card2:#2a2220;--line:#3b302d;--text:#f2ece9;--muted:#a89b96;--green:#2fe06b;--green-dim:#1c7a3f;--red:#ff6b6b;--amber:#ffc857}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(1100px 520px at 82% -12%,#33201a,transparent),var(--bg);color:var(--text);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--green);text-decoration:none}
+a:hover{text-decoration:underline}
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 28px;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:12px;color:var(--text);font-weight:800;letter-spacing:.14em;font-size:18px}
+.brand:hover{text-decoration:none}
+.ring{width:38px;height:38px;border-radius:50%;border:4px solid var(--green);display:grid;place-items:center;font-size:13px;font-weight:800;color:var(--green);box-shadow:0 0 18px rgba(47,224,107,.25)}
+.who{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:13px}
+.who img{width:28px;height:28px;border-radius:50%}
+main{max-width:1080px;margin:0 auto;padding:32px 22px 64px}
+.hero{background:linear-gradient(160deg,#2b211e,#1d1715);border:1px solid var(--line);border-radius:20px;padding:34px;margin:8vh auto 0;max-width:620px}
+.hero .brand{font-size:30px;letter-spacing:.2em}
+.hero .phonetic{color:var(--muted);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;margin:10px 0 18px}
+.hero p.tag{color:#d9cfca;font-size:16px;margin:0 0 22px}
+.btn{display:inline-block;border:0;border-radius:999px;padding:12px 22px;font-weight:700;font-size:14px;cursor:pointer;background:var(--green);color:#06130a}
+.btn:hover{text-decoration:none;filter:brightness(1.05)}
+.btn.secondary{background:transparent;color:var(--text);border:1px solid var(--line)}
+.btn.danger{background:#3a1d1d;color:#ffb3b3;border:1px solid #5b2a2a}
+h1{font-size:26px;margin:0 0 6px}
+h2{font-size:17px;margin:0 0 4px}
+p.sub{color:var(--muted);margin:0 0 24px}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px}
+.card h3{margin:0 0 6px;font-size:14px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.08em}
+.big{font-size:30px;font-weight:800;line-height:1.1}
+.pill{display:inline-block;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;border:1px solid var(--line);color:var(--muted)}
+.pill.on{color:#0a1b10;background:var(--green);border-color:var(--green)}
+.pill.off{background:#2b2321}
+.pill.warn{color:#2a1c04;background:var(--amber);border-color:var(--amber)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 24px}
+.tabs a{padding:8px 14px;border-radius:999px;color:var(--muted);border:1px solid transparent;font-size:14px}
+.tabs a:hover{background:var(--card2);text-decoration:none}
+.tabs a.active{color:var(--text);background:var(--card2);border-color:var(--line)}
+section.form{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px;margin-bottom:18px}
+section.form h2{margin-bottom:2px}
+section.form .hint{color:var(--muted);font-size:13px;margin:0 0 16px}
+label.field{display:block;margin:0 0 14px}
+label.field span{display:block;font-size:13px;color:var(--muted);margin-bottom:5px}
+input[type=text],input[type=number],select,textarea{width:100%;background:#171210;border:1px solid var(--line);color:var(--text);border-radius:10px;padding:10px 12px;font:inherit}
+textarea{min-height:90px;resize:vertical}
+select[multiple]{min-height:130px}
+input[type=checkbox]{accent-color:var(--green);width:16px;height:16px;margin-right:8px;vertical-align:-2px}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:0 16px}
+.checks{display:flex;flex-wrap:wrap;gap:14px 22px;margin:4px 0 14px}
+.checks label{font-size:14px;color:var(--text)}
+.actions{display:flex;gap:10px;align-items:center;margin-top:6px}
+.muted{color:var(--muted)}
+.banner{border-radius:12px;padding:12px 16px;margin:0 0 18px;font-size:14px;border:1px solid}
+.banner.ok{background:#12251a;border-color:#1c4a2c;color:#bdf0cd}
+.banner.bad{background:#2b1616;border-color:#5b2a2a;color:#ffc4c4}
+.banner.info{background:#1b1a26;border-color:#31304a;color:#cfcdf2}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+code{background:#171210;border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:13px}
+.sev-critical{color:#ff8a8a;font-weight:700}
+.sev-high{color:#ffb066;font-weight:700}
+.sev-medium{color:var(--amber);font-weight:700}
+.sev-low{color:#8fc7ff;font-weight:700}
+.guildcard{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.guildcard .name{display:flex;align-items:center;gap:12px;font-weight:700}
+.guildcard img,.avatar-fallback{width:42px;height:42px;border-radius:12px}
+.avatar-fallback{display:grid;place-items:center;background:var(--card2);color:var(--muted);font-weight:800}
+footer{color:var(--muted);font-size:12px;text-align:center;padding:0 0 30px}
+@media (max-width:600px){main{padding:22px 14px 48px}.hero{padding:24px}}
+`;
+
+function shell({ title, body, user }) {
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(title)} · PRISM</title><style>${STYLE}</style></head>
+<body>
+<header class="top">
+  <a class="brand" href="/guilds"><span class="ring">P</span> PRISM</a>
+  <div class="who">${
+    user
+      ? `<span>${esc(user.username)}</span><a href="/logout">Sign out</a>`
+      : '<a href="/login">Sign in with Discord</a>'
+  }</div>
+</header>
+<main>${body}</main>
+<footer>PRISM · /ˈprɪzəm/ · scans for violations with quiet, focused precision</footer>
+</body></html>`;
+}
+
+const flashHtml = (flash) =>
+  flash ? `<div class="banner ${flash.type}">${esc(flash.message)}</div>` : '';
+
+const optionList = (items, selected = []) => {
+  const chosen = new Set(Array.isArray(selected) ? selected : [selected].filter(Boolean));
+  return items
+    .map(
+      (item) =>
+        `<option value="${esc(item.id)}"${chosen.has(item.id) ? ' selected' : ''}>${esc(item.name)}</option>`,
+    )
+    .join('');
+};
+
+const actionSelect = (name, current) =>
+  `<select name="${name}">${Object.entries(ACTION_LABELS)
+    .map(([value, label]) => `<option value="${value}"${current === value ? ' selected' : ''}>${label}</option>`)
+    .join('')}</select>`;
+
+const cap = (value) => value.charAt(0).toUpperCase() + value.slice(1);
+
+const check = (name, label, checked) =>
+  `<label><input type="checkbox" name="${name}"${checked ? ' checked' : ''}>${esc(label)}</label>`;
+
+const field = (label, control, hint) =>
+  `<label class="field"><span>${esc(label)}</span>${control}${hint ? `<span class="muted">${esc(hint)}</span>` : ''}</label>`;
+
+function nav(guildId, active) {
+  const tabs = [
+    ['overview', 'Overview'],
+    ['modules', 'Modules'],
+    ['activation', 'Activation'],
+    ['moderation', 'Moderation'],
+    ['username', 'Username shield'],
+    ['community', 'Community'],
+    ['logs', 'Logs'],
+    ['cases', 'Cases'],
+  ];
+  return `<nav class="tabs">${tabs
+    .map(
+      ([slug, label]) =>
+        `<a class="${active === slug ? 'active' : ''}" href="/g/${guildId}${slug === 'overview' ? '' : `/${slug}`}">${label}</a>`,
+    )
+    .join('')}</nav>`;
+}
+
+export function landingPage({ error, configured }) {
+  return shell({
+    title: 'Sign in',
+    user: null,
+    body: `
+<div class="hero">
+  <div class="brand"><span class="ring">P</span> PRISM</div>
+  <div class="phonetic">/ˈprɪzəm/</div>
+  <p class="tag">An acronym-style mod bot that scans for violations with quiet, focused precision.</p>
+  ${error ? `<div class="banner bad">${esc(error)}</div>` : ''}
+  ${
+    configured
+      ? '<a class="btn" href="/login">Continue with Discord</a>'
+      : '<div class="banner bad">Set DISCORD_CLIENT_SECRET to enable sign-in.</div>'
+  }
+  <p class="muted" style="margin-top:18px;font-size:13px">Only server owners and members with <strong>Manage Server</strong> can sign in.</p>
+</div>`,
+  });
+}
+
+export function guildPickerPage({ user, guilds, botGuildIds, licenses = {}, flash }) {
+  const cards = guilds.length
+    ? guilds
+        .map(
+          (guild) => `
+      <div class="card guildcard">
+        <div class="name">${
+          guild.icon
+            ? `<img src="https://cdn.discordapp.com/icons/${guild.id}/${guild.icon}.png?size=64" alt="">`
+            : '<span class="avatar-fallback">#</span>'
+        }<span>${esc(guild.name)}</span></div>
+        ${
+          botGuildIds.has(guild.id)
+            ? `<span class="pill ${
+                licenses[guild.id]?.active ? 'on' : 'warn'
+              }">${licenses[guild.id]?.active ? 'Active' : 'Not activated'}</span>
+              <a class="btn secondary" href="/g/${guild.id}">Manage</a>`
+            : '<span class="pill warn">PRISM not added</span>'
+        }
+      </div>`,
+        )
+        .join('')
+    : '<div class="card"><p class="muted" style="margin:0">No servers where you have Manage Server.</p></div>';
+
+  return shell({
+    title: 'Your servers',
+    user,
+    body: `
+<h1>Choose a server</h1>
+<p class="sub">Settings apply instantly and do not need a restart.</p>
+${flashHtml(flash)}
+<div class="grid">${cards}</div>`,
+  });
+}
+
+export function overviewPage({ user, guild, config, stats, flash, license }) {
+  const severityRows = Object.entries(stats.bySeverity)
+    .map(([severity, count]) => `<tr><td class="sev-${severity}">${esc(severity)}</td><td>${count}</td></tr>`)
+    .join('');
+
+  const modules = [
+    ['Automod', config.enabled],
+    ['Username shield', config.usernameFilter.enabled],
+    ['Welcome', config.welcome.enabled],
+    ['Auto-role', config.autorole.enabled],
+    ['Verification', config.verification.enabled],
+    ['Event logs', Boolean(config.logs.channelId)],
+  ]
+    .map(
+      ([label, on]) =>
+        `<div class="card"><h3>${esc(label)}</h3><span class="pill ${on ? 'on' : 'off'}">${on ? 'Active' : 'Off'}</span></div>`,
+    )
+    .join('');
+
+  const warnings = [];
+  if (!config.logChannelId) warnings.push('No moderation log channel set — cases are not being reported anywhere.');
+  if (config.enabled && !config.logs.channelId) warnings.push('No event log channel set — deletes and joins are not logged.');
+  if (!guild.members.me?.permissions.has('BanMembers')) warnings.push('PRISM is missing Ban Members.');
+  if (!guild.members.me?.permissions.has('ManageMessages')) warnings.push('PRISM is missing Manage Messages.');
+
+  return shell({
+    title: guild.name,
+    user,
+    body: `
+${nav(guild.id, 'overview')}
+<h1>${esc(guild.name)}</h1>
+<p class="sub">${guild.memberCount} members · ${stats.total} cases in the last 7 days</p>
+${flashHtml(flash)}
+<div class="banner ${license?.active ? 'ok' : 'info'}">
+  <strong>Licence:</strong> ${license?.active ? 'active' : license?.status === 'expired' ? 'expired' : 'inactive'}
+  ${license?.expiresAt ? `· expires ${new Date(license.expiresAt).toISOString().slice(0, 10)}` : license?.active ? '· lifetime' : ''}
+  · <a href="/g/${guild.id}/activation">${license?.active ? 'Manage activation' : 'Activate this server'}</a>
+</div>
+${warnings.length ? `<div class="banner bad"><strong>Needs attention</strong><br>${warnings.map(esc).join('<br>')}</div>` : ''}
+<div class="grid">
+  <div class="card"><h3>Protection</h3><div class="big">${config.enabled ? 'On' : 'Off'}</div><p class="muted" style="margin:6px 0 0">${stats.total} cases this week</p></div>
+  <div class="card"><h3>Username blocks</h3><div class="big">${stats.byType.username ?? 0}</div><p class="muted" style="margin:6px 0 0">join gate + nickname checks</p></div>
+  <div class="card"><h3>Punishments</h3><div class="big">${stats.actions}</div><p class="muted" style="margin:6px 0 0">actions applied this week</p></div>
+  <div class="card"><h3>Reports</h3><div class="big">${stats.byType.report ?? 0}</div><p class="muted" style="margin:6px 0 0">from members this week</p></div>
+</div>
+<h2 style="margin-top:26px">Modules</h2>
+<div class="grid" style="margin-top:10px">${modules}</div>
+<h2 style="margin-top:26px">Cases by severity</h2>
+<div class="card" style="margin-top:10px"><table><thead><tr><th>Severity</th><th>Count</th></tr></thead><tbody>${severityRows}</tbody></table></div>`,
+  });
+}
+
+export function moderationPage({ user, guild, config, channels, roles, flash }) {
+  const timeoutRow = ['critical', 'high', 'medium', 'low']
+    .map(
+      (severity) =>
+        `<div>${field(
+          `${cap(severity)} timeout (minutes)`,
+          `<input type="number" name="minutes${cap(severity)}" min="0" max="40320" value="${config.timeoutMinutes[severity] ?? 0}">`,
+        )}</div>`,
+    )
+    .join('');
+
+  const actionsRow = ['critical', 'high', 'medium', 'low']
+    .map(
+      (severity) =>
+        `<div>${field(
+          `${cap(severity)}`,
+          actionSelect(`action${cap(severity)}`, config.actions[severity]),
+        )}</div>`,
+    )
+    .join('');
+
+  const e = config.escalation;
+
+  return shell({
+    title: 'Moderation',
+    user,
+    body: `
+${nav(guild.id, 'moderation')}
+<h1>Moderation</h1>
+<p class="sub">Detection, punishment ladder and repeat-offender escalation.</p>
+${flashHtml(flash)}
+<form method="post" action="/g/${guild.id}/moderation">
+  <input type="hidden" name="_csrf" value="{{CSRF}}">
+  <section class="form">
+    <h2>Protection</h2>
+    <p class="hint">Scans message text, behaviour and attachments for CSAM codewords, NSFW spam and raids.</p>
+    <div class="checks">
+      ${check('enabled', 'Enable message protection', config.enabled)}
+      ${check('deleteMessages', 'Delete offending messages', config.deleteMessages)}
+      ${check('dmUser', 'DM punished members', config.dmUser)}
+      ${check('allowNsfwChannels', 'Allow NSFW wording in channels marked NSFW', config.allowNsfwChannels)}
+    </div>
+    ${field('Moderation log channel', `<select name="logChannelId"><option value="">— none —</option>${optionList(channels, config.logChannelId)}</select>`, 'Every case is posted here with its evidence.')}
+  </section>
+
+  <section class="form">
+    <h2>Punishment ladder</h2>
+    <p class="hint">Defaults: CSAM and NSFW ban, lesser spam is deleted and timed out.</p>
+    <div class="row">${actionsRow}</div>
+    <div class="row">${timeoutRow}</div>
+  </section>
+
+  <section class="form">
+    <h2>Escalation</h2>
+    <p class="hint">"More than 2 in a week" — the 3rd case escalates, and fresh accounts get kicked instead of a timeout.</p>
+    <div class="checks">${check('escalationEnabled', 'Enable escalation', e.enabled)}</div>
+    <div class="row">
+      ${field('Strike threshold', `<input type="number" name="escalationThreshold" min="2" max="10" value="${e.threshold}">`)}
+      ${field('Window (days)', `<input type="number" name="escalationWindowDays" min="1" max="90" value="${e.windowDays}">`)}
+      ${field('New account age (days)', `<input type="number" name="escalationNewAccountDays" min="0" max="365" value="${e.newAccountDays}">`)}
+      ${field(
+        'New account action',
+        `<select name="escalationNewAccountAction">${optionList(
+          [
+            { id: 'kick', name: 'Kick' },
+            { id: 'ban', name: 'Ban' },
+            { id: 'timeout', name: 'Timeout' },
+          ],
+          e.newAccountAction,
+        )}</select>`,
+      )}
+      ${field(
+        'Older account action',
+        `<select name="escalationVeteranAction">${optionList(
+          [
+            { id: 'timeout', name: 'Timeout' },
+            { id: 'kick', name: 'Kick' },
+            { id: 'ban', name: 'Ban' },
+          ],
+          e.veteranAction,
+        )}</select>`,
+      )}
+      ${field('Veteran timeout (minutes)', `<input type="number" name="escalationVeteranMinutes" min="1" max="40320" value="${e.veteranTimeoutMinutes}">`)}
+    </div>
+  </section>
+
+  <section class="form">
+    <h2>Exceptions and custom words</h2>
+    <p class="hint">Ctrl/Cmd-click to select several.</p>
+    <div class="row">
+      <div>${field('Trusted roles (never punished)', `<select name="trustedRoleIds" multiple>${optionList(roles, config.trustedRoleIds)}</select>`)}</div>
+      <div>${field('Exempt channels', `<select name="exemptChannelIds" multiple>${optionList(channels, config.exemptChannelIds)}</select>`)}</div>
+    </div>
+    ${field(
+      'Custom blocked words',
+      `<textarea name="customWords" placeholder="one per line&#10;slur:high&#10;another phrase">${esc(
+        config.customWords.map((entry) => `${entry.word}:${entry.severity}`).join('\n'),
+      )}</textarea>`,
+      'Format: word or word:severity (low, medium, high).',
+    )}
+  </section>
+
+  <div class="actions"><button class="btn" type="submit">Save moderation settings</button></div>
+</form>`,
+  });
+}
+
+export function usernamePage({ user, guild, config, flash, testResult }) {
+  const filter = config.usernameFilter;
+  const test = testResult
+    ? `<section class="form"><h2>Test result</h2>
+        <p class="hint">Name: <code>${esc(testResult.name)}</code></p>
+        <div class="banner ${testResult.blocked ? 'bad' : 'ok'}">
+          Score <strong>${testResult.score}</strong> against threshold <strong>${filter.threshold}</strong> —
+          ${testResult.blocked ? 'this account would be blocked at join.' : 'this account would be allowed.'}
+        </div>
+        ${
+          testResult.findings.length
+            ? `<table><thead><tr><th>Signal</th><th>Points</th></tr></thead><tbody>${testResult.findings
+                .map((finding) => `<tr><td>${esc(finding.label)}</td><td>+${finding.score}</td></tr>`)
+                .join('')}</tbody></table>`
+            : '<p class="muted">No signals matched.</p>'
+        }
+      </section>`
+    : '';
+
+  return shell({
+    title: 'Username shield',
+    user,
+    body: `
+${nav(guild.id, 'username')}
+<h1>Username shield</h1>
+<p class="sub">Blocks advertising accounts like <code>ASK HOW MUCH</code> and <code>dmopen 🔞</code> before they can post.</p>
+${flashHtml(flash)}
+<form method="post" action="/g/${guild.id}/username">
+  <input type="hidden" name="_csrf" value="{{CSRF}}">
+  <section class="form">
+    <h2>Account names</h2>
+    <p class="hint">Every account name, global display name and nickname is scored on join. Discord does not offer a true "deny join", so PRISM punishes the moment the member arrives.</p>
+    <div class="checks">
+      ${check('usernameEnabled', 'Screen account names at join', filter.enabled)}
+      ${check('usernameIgnoreBots', 'Ignore bot accounts', filter.ignoreBots)}
+    </div>
+    <div class="row">
+      ${field(
+        'Action on blocked name',
+        `<select name="usernameAction">${optionList(
+          [
+            { id: 'ban', name: 'Ban (cannot rejoin)' },
+            { id: 'kick', name: 'Kick (can rejoin)' },
+          ],
+          filter.action,
+        )}</select>`,
+      )}
+      ${field(
+        'Action on blocked nickname',
+        `<select name="nicknameAction">${optionList(
+          [
+            { id: 'reset', name: 'Reset the nickname' },
+            { id: 'kick', name: 'Kick' },
+            { id: 'ban', name: 'Ban' },
+          ],
+          filter.nicknameAction,
+        )}</select>`,
+      )}
+      ${field(
+        'Block threshold',
+        `<input type="number" name="usernameThreshold" min="1" max="12" value="${filter.threshold}">`,
+        'Lower = stricter. Default 3.',
+      )}
+    </div>
+  </section>
+
+  <section class="form">
+    <h2>Custom blocked name words</h2>
+    <p class="hint">Each hit adds 3 points, so a single custom word blocks the account.</p>
+    ${field(
+      'Words or fragments',
+      `<textarea name="usernameWords" placeholder="one per line">${esc(
+        filter.customWords.map((entry) => entry.word).join('\n'),
+      )}</textarea>`,
+    )}
+  </section>
+
+  <div class="actions"><button class="btn" type="submit">Save username shield</button></div>
+</form>
+
+${test}
+<section class="form">
+  <h2>Try a name</h2>
+  <p class="hint">Dry run — nothing is banned.</p>
+  <form method="get" action="/g/${guild.id}/username">
+    <label class="field"><span>Account name</span><input type="text" name="test" value="${esc(
+      testResult?.name ?? '',
+    )}" placeholder="ASK HOW MUCH"></label>
+    <button class="btn secondary" type="submit">Score this name</button>
+  </form>
+</section>`,
+  });
+}
+
+export function communityPage({ user, guild, config, channels, roles, flash }) {
+  const responders = config.autoresponders ?? [];
+  return shell({
+    title: 'Community',
+    user,
+    body: `
+${nav(guild.id, 'community')}
+<h1>Community</h1>
+<p class="sub">Welcome messages, auto-roles, verification and auto-responders.</p>
+${flashHtml(flash)}
+<form method="post" action="/g/${guild.id}/community">
+  <input type="hidden" name="_csrf" value="{{CSRF}}">
+  <section class="form">
+    <h2>Welcome &amp; goodbye</h2>
+    <p class="hint">Placeholders: {user} {name} {tag} {server} {count}</p>
+    <div class="checks">${check('welcomeEnabled', 'Send welcome messages', config.welcome.enabled)}</div>
+    ${field('Channel', `<select name="welcomeChannelId"><option value="">— none —</option>${optionList(channels, config.welcome.channelId)}</select>`)}
+    ${field('Welcome message', `<textarea name="welcomeMessage">${esc(config.welcome.message)}</textarea>`)}
+    <div class="checks">${check('goodbyeEnabled', 'Send goodbye messages', config.welcome.goodbyeEnabled)}</div>
+    ${field('Goodbye message', `<textarea name="goodbyeMessage">${esc(config.welcome.goodbyeMessage)}</textarea>`)}
+  </section>
+
+  <section class="form">
+    <h2>Auto-role</h2>
+    <p class="hint">Give new members roles the moment they join.</p>
+    <div class="checks">${check('autoroleEnabled', 'Enable auto-role', config.autorole.enabled)}</div>
+    ${field('Roles', `<select name="autoroleRoleIds" multiple>${optionList(roles, config.autorole.roleIds)}</select>`, 'Ctrl/Cmd-click for several.')}
+  </section>
+
+  <section class="form">
+    <h2>Verification</h2>
+    <p class="hint">Members click a button to receive a role. Post the panel to any channel.</p>
+    <div class="checks">${check('verificationEnabled', 'Enable verification', config.verification.enabled)}</div>
+    <div class="row">
+      ${field('Role to grant', `<select name="verificationRoleId"><option value="">— none —</option>${optionList(roles, config.verification.roleId)}</select>`)}
+      ${field('Panel channel', `<select name="verificationChannelId"><option value="">— none —</option>${optionList(channels, config.verification.channelId)}</select>`)}
+    </div>
+    ${field('Panel message', `<textarea name="verificationMessage">${esc(config.verification.message)}</textarea>`)}
+  </section>
+
+  <div class="actions"><button class="btn" type="submit">Save community settings</button></div>
+</form>
+
+<section class="form">
+  <h2>Verification panel</h2>
+  <p class="hint">Save the settings above first, then post the button panel.</p>
+  <form method="post" action="/g/${guild.id}/verify/send">
+    <input type="hidden" name="_csrf" value="{{CSRF}}">
+    <button class="btn secondary" type="submit">Post verification panel</button>
+  </form>
+</section>
+
+<section class="form">
+  <h2>Auto-responders</h2>
+  <p class="hint">A reply when a message contains a trigger, at most once every 8 seconds per channel.</p>
+  ${
+    responders.length
+      ? `<table><thead><tr><th>Trigger</th><th>Response</th><th></th></tr></thead><tbody>${responders
+          .map(
+            (entry) => `<tr><td><code>${esc(entry.trigger)}</code></td><td>${esc(entry.response)}</td>
+        <td><form method="post" action="/g/${guild.id}/autoresponders/delete">
+          <input type="hidden" name="_csrf" value="{{CSRF}}"><input type="hidden" name="trigger" value="${esc(entry.trigger)}">
+          <button class="btn danger" type="submit">Remove</button></form></td></tr>`,
+          )
+          .join('')}</tbody></table>`
+      : '<p class="muted">No auto-responders yet.</p>'
+  }
+  <form method="post" action="/g/${guild.id}/autoresponders" style="margin-top:16px">
+    <input type="hidden" name="_csrf" value="{{CSRF}}">
+    <div class="row">
+      ${field('Trigger', '<input type="text" name="trigger" maxlength="80" placeholder="how do i verify">')}
+      ${field('Response', '<input type="text" name="response" maxlength="500" placeholder="Press the ✅ button in #verify">')}
+    </div>
+    <button class="btn secondary" type="submit">Add auto-responder</button>
+  </form>
+</section>`,
+  });
+}
+
+export function logsPage({ user, guild, config, channels, flash }) {
+  return shell({
+    title: 'Logs',
+    user,
+    body: `
+${nav(guild.id, 'logs')}
+<h1>Event logs</h1>
+<p class="sub">A second channel for server activity, separate from moderation cases.</p>
+${flashHtml(flash)}
+<form method="post" action="/g/${guild.id}/logs">
+  <input type="hidden" name="_csrf" value="{{CSRF}}">
+  <section class="form">
+    <h2>Log channel</h2>
+    ${field('Channel', `<select name="logsChannelId"><option value="">— none —</option>${optionList(channels, config.logs.channelId)}</select>`)}
+    <div class="checks">
+      ${check('logMessageDelete', 'Message deletions', config.logs.messageDelete)}
+      ${check('logMessageEdit', 'Message edits', config.logs.messageEdit)}
+      ${check('logMemberJoin', 'Members joining', config.logs.memberJoin)}
+      ${check('logMemberLeave', 'Members leaving', config.logs.memberLeave)}
+    </div>
+  </section>
+  <div class="actions"><button class="btn" type="submit">Save log settings</button></div>
+</form>`,
+  });
+}
+
+export function casesPage({ user, guild, cases, filter, flash }) {
+  const rows = cases.length
+    ? cases
+        .map(
+          (entry) => `<tr>
+        <td>#${entry.id}</td>
+        <td class="muted">${new Date(entry.createdAt).toISOString().replace('T', ' ').slice(0, 16)}</td>
+        <td>${esc(entry.type ?? 'automod')}</td>
+        <td>${entry.userId ? `<code>${esc(entry.userId)}</code>` : '—'}</td>
+        <td class="sev-${esc(entry.severity)}">${esc(entry.severity)}</td>
+        <td>${esc(entry.action)}</td>
+        <td>${esc(entry.label ?? '')}</td>
+      </tr>`,
+        )
+        .join('')
+    : '<tr><td colspan="7" class="muted">No cases yet.</td></tr>';
+
+  const filters = [
+    ['', 'All'],
+    ['automod', 'Automod'],
+    ['username', 'Username'],
+    ['report', 'Reports'],
+  ]
+    .map(
+      ([value, label]) =>
+        `<a class="pill ${filter === value ? 'on' : ''}" href="/g/${guild.id}/cases${
+          value ? `?type=${value}` : ''
+        }">${label}</a>`,
+    )
+    .join(' ');
+
+  return shell({
+    title: 'Cases',
+    user,
+    body: `
+${nav(guild.id, 'cases')}
+<h1>Cases</h1>
+<p class="sub">Last 50 recorded actions.</p>
+${flashHtml(flash)}
+<div style="display:flex;gap:8px;margin-bottom:14px">${filters}</div>
+<div class="card"><table><thead><tr><th>#</th><th>When (UTC)</th><th>Type</th><th>User</th><th>Severity</th><th>Action</th><th>Reason</th></tr></thead><tbody>${rows}</tbody></table></div>`,
+  });
+}
+
+export function errorPage(title, detail) {
+  return shell({
+    title,
+    user: null,
+    body: `<div class="hero"><h1>${esc(title)}</h1><p class="tag muted">${esc(detail)}</p><a class="btn" href="/guilds">Back to servers</a></div>`,
+  });
+}
+
+export { nav, shell, flashHtml, field, check, optionList, actionSelect };
