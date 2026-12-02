@@ -14,6 +14,13 @@ export function esc(value) {
   });
 }
 
+// Every page is built from templates that carry the session's CSRF token.
+// Without this swap the token would stay as the literal "{{CSRF}}" and every
+// save would be rejected as forged.
+function withCsrf(html, token) {
+  return html.split('{{CSRF}}').join(esc(token ?? ''));
+}
+
 const STYLE = `
 :root{--bg:#141010;--card:#211a18;--card2:#2a2220;--line:#3b302d;--text:#f2ece9;--muted:#a89b96;--green:#2fe06b;--green-dim:#1c7a3f;--red:#ff6b6b;--amber:#ffc857}
 *{box-sizing:border-box}
@@ -612,4 +619,4 @@ export function errorPage(title, detail) {
   });
 }
 
-export { nav, shell, flashHtml, field, check, optionList, actionSelect };
+export { nav, shell, flashHtml, field, check, optionList, actionSelect, withCsrf };

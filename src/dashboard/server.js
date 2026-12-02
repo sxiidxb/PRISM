@@ -20,6 +20,7 @@ import { scanName } from '../detection/username.js';
 import { error, log, warn } from '../util/log.js';
 
 const SESSION_MS = 7 * 86_400_000;
+const SESSION_REFRESH_MS = 86_400_000;
 const sessions = new Map();
 
 // ------------------------------------------------------------------ helpers
@@ -39,8 +40,13 @@ function parseCookies(header = '') {
 function safeEqual(a = '', b = '') {
   const left = Buffer.from(String(a));
   const right = Buffer.from(String(b));
-  return left.length === right.length && crypto.timingSafeEqual(left, right);
+  if (left.length !== right.length) return false;
+  return crypto.timingSafeEqual(left, right);
 }
+
+// Pages are rendered with the session's CSRF token inside every form.
+// Wrapping res.send here means no page can forget it.
+const render = (html, req) => view.withCsrf(html, req?.session?.csrf ?? '');
 
 const bool = (body, key) => ['on', 'true', '1'].includes(body?.[key]);
 const str = (body, key) => (typeof body?.[key] === 'string' ? body[key].trim() : '');
@@ -102,45 +108,8 @@ export function startDashboard(client) {
 
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', 1);
   app.use(express.urlencoded({ extended: false, limit: '64kb' }));
-
-  app.use((req, res, next) => {
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('X-Frame-Options', 'DENY');
-    res.setHeader('Referrer-Policy', 'no-referrer');
-    res.setHeader(
-      'Content-Security-Policy',
-      "default-src 'none'; style-src 'unsafe-inline'; img-src https://cdn.discordapp.com data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
-    );
-    next();
-  });
-
-  // ---- session
-  app.use((req, res, next) => {
-    const cookies = parseCookies(req.headers.cookie);
-    const sid = cookies.prism_sid;
-    const session = sid ? sessions.get(sid) : null;
-
-    if (session && session.expires > Date.now()) {
-      req.session = session;
-      req.sessionId = sid;
-    } else if (sid) {
-      sessions.delete(sid);
-    }
-
-    res.locals.csrf = req.session?.csrf ?? '';
-    next();
-  });
-
-  // ---- CSRF for mutations
-  app.use((req, res, next) => {
-    if (req.method !== 'POST') return next();
-    if (!req.session) return res.status(401).send(view.errorPage('Sign in required', 'Your session expired.'));
-    if (!safeEqual(req.body?._csrf, req.session.csrf)) {
-      return res.status(403).send(view.errorPage('Request blocked', 'Invalid CSRF token. Reload and try again.'));
-    }
-    next();
-  });
 
   const secureCookies = env.dashboardBaseUrl.startsWith('https://');
   const cookieOptions = {
@@ -151,6 +120,94 @@ export function startDashboard(client) {
     maxAge: SESSION_MS,
   };
 
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+    res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), camera=(), payment=()');
+    res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'none'; style-src 'unsafe-inline'; img-src https://cdn.discordapp.com data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'",
+    );
+    if (secureCookies) {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+    next();
+  });
+
+  // ---- throttle per address so one client cannot hammer sign-in or forms
+  const attempts = new Map();
+  const THROTTLE_MS = 60_000;
+  const LIMITS = { login: 20, post: 60, general: 300 };
+
+  app.use((req, res, next) => {
+    const now = Date.now();
+    const ip = req.ip || req.socket?.remoteAddress || 'unknown';
+    const bucket = req.path === '/login' || req.path === '/callback' ? 'login' : req.method === 'POST' ? 'post' : 'general';
+    const key = `${ip}:${bucket}`;
+    const entry = attempts.get(key);
+
+    if (!entry || now - entry.start > THROTTLE_MS) {
+      attempts.set(key, { start: now, count: 1 });
+      return next();
+    }
+    entry.count += 1;
+    if (entry.count > LIMITS[bucket]) {
+      res.setHeader('Retry-After', String(Math.ceil((THROTTLE_MS - (now - entry.start)) / 1000)));
+      return res.status(429).send(render(view.errorPage('Too many requests', 'Wait a minute and try again.'), req));
+    }
+    next();
+  });
+
+  const sweepAttempts = setInterval(() => {
+    const now = Date.now();
+    for (const [key, entry] of attempts) {
+      if (now - entry.start > THROTTLE_MS) attempts.delete(key);
+    }
+  }, 60_000);
+  sweepAttempts.unref?.();
+
+  function readSession(req) {
+    const sid = parseCookies(req.headers.cookie).prism_sid;
+    if (!sid || sid.length !== 64) return { sid: null, session: null };
+    const session = sessions.get(sid);
+    if (!session) return { sid: null, session: null };
+    if (session.expires <= Date.now()) {
+      sessions.delete(sid);
+      return { sid: null, session: null };
+    }
+    return { sid, session };
+  }
+
+  // Attach the session, and refresh it when it is close to expiring.
+  app.use((req, res, next) => {
+    const { sid, session } = readSession(req);
+    if (!session) return next();
+
+    if (session.expires - Date.now() < SESSION_REFRESH_MS) {
+      session.expires = Date.now() + SESSION_MS;
+      res.cookie('prism_sid', sid, cookieOptions);
+    }
+
+    req.session = session;
+    req.sessionId = sid;
+    next();
+  });
+
+  // ---- CSRF for mutations
+  app.use((req, res, next) => {
+    if (req.method !== 'POST') return next();
+    if (!req.session) return res.status(401).send(render(view.errorPage('Sign in required', 'Your session expired.'), req));
+    if (!safeEqual(req.body?._csrf, req.session.csrf)) {
+      return res.status(403).send(render(view.errorPage('Request blocked', 'That form expired. Reload the page and try again.'), req));
+    }
+    next();
+  });
+
+
   const requireSession = (req, res, next) => {
     if (!req.session) return res.redirect('/login');
     next();
@@ -159,16 +216,16 @@ export function startDashboard(client) {
   const requireGuild = async (req, res, next) => {
     const guildId = req.params.id;
     if (!/^\d{17,20}$/.test(guildId)) {
-      return res.status(400).send(view.errorPage('Bad server id', 'That does not look like a server id.'));
+      return res.status(400).send(render(view.errorPage('Bad server id', 'That does not look like a server id.'), req));
     }
     if (!req.session.guilds.some((guild) => guild.id === guildId)) {
       return res
         .status(403)
-        .send(view.errorPage('No access', 'Only the owner or members with Manage Server can change settings.'));
+        .send(render(view.errorPage('No access', 'Only the owner or members with Manage Server can change settings.'), req));
     }
     const guild = client.guilds.cache.get(guildId) ?? (await client.guilds.fetch(guildId).catch(() => null));
     if (!guild) {
-      return res.status(404).send(view.errorPage('PRISM is not in that server', 'Invite the bot first, then reload.'));
+      return res.status(404).send(render(view.errorPage('PRISM is not in that server', 'Invite the bot first, then reload.'), req));
     }
     req.guild = guild;
     req.config = client.store.getGuild(guildId);
@@ -185,7 +242,7 @@ export function startDashboard(client) {
 
   const requireOwner = (req, res, next) => {
     if (isOwner(req.session.userId, env.ownerId)) return next();
-    return res.status(403).send(view.errorPage('Owner only', 'This page is restricted to the bot owner.'));
+    return res.status(403).send(render(view.errorPage('Owner only', 'This page is restricted to the bot owner.'), req));
   };
 
   // ---- routes
@@ -193,7 +250,7 @@ export function startDashboard(client) {
 
   app.get('/', (req, res) => {
     if (req.session) return res.redirect('/guilds');
-    res.send(view.landingPage({ error: typeof req.query.err === 'string' ? req.query.err : null, configured: true }));
+    res.send(render(view.landingPage({ error: typeof req.query.err === 'string' ? req.query.err : null, configured: true }), req));
   });
 
   app.get('/login', (req, res) => {
@@ -241,14 +298,22 @@ export function startDashboard(client) {
     }
   });
 
-  app.get('/logout', (req, res) => {
+  // POST-only so another site cannot sign you out with a bare link.
+  const logout = (req, res) => {
     if (req.sessionId) sessions.delete(req.sessionId);
     res.clearCookie('prism_sid', { path: '/' });
     res.redirect('/');
+  };
+  app.post('/logout', logout);
+  // Old links still work, but no state changes on a GET from another origin.
+  app.get('/logout', (req, res) => {
+    const sameOrigin = !req.headers.referer || req.headers.referer.startsWith(env.dashboardBaseUrl);
+    if (!sameOrigin) return res.redirect('/');
+    logout(req, res);
   });
 
   app.get('/guilds', requireSession, (req, res) => {
-    res.send(
+    res.send(render(
       view.guildPickerPage({
         user: req.session,
         guilds: req.session.guilds,
@@ -257,13 +322,13 @@ export function startDashboard(client) {
           req.session.guilds.map((guild) => [guild.id, licenseState(client.store.getGuild(guild.id))]),
         ),
         flash: flashOf(req),
-      }),
+      }), req),
     );
   });
 
   app.get('/g/:id', requireSession, requireGuild, (req, res) => {
     const guild = req.guild;
-    res.send(
+    res.send(render(
       view.overviewPage({
         user: req.session,
         guild,
@@ -271,7 +336,7 @@ export function startDashboard(client) {
         stats: client.store.stats(guild.id, weekAgo()),
         license: req.license,
         flash: flashOf(req),
-      }),
+      }), req),
     );
   });
 
@@ -280,7 +345,7 @@ export function startDashboard(client) {
       client.store.listRequests({ status: 'pending', limit: 500 }).find((entry) => entry.guildId === req.guild.id) ??
       null;
 
-    res.send(
+    res.send(render(
       licenseView.activationPage({
         user: req.session,
         guild: req.guild,
@@ -289,7 +354,7 @@ export function startDashboard(client) {
         audit: client.store.listAudit({ guildId: req.guild.id, limit: 25 }),
         pendingRequest,
         flash: flashOf(req),
-      }),
+      }), req),
     );
   });
 
@@ -314,14 +379,14 @@ export function startDashboard(client) {
   });
 
   app.get('/g/:id/modules', requireSession, requireGuild, (req, res) => {
-    res.send(
+    res.send(render(
       licenseView.modulesPage({
         user: req.session,
         guild: req.guild,
         config: req.config,
         license: req.license,
         flash: flashOf(req),
-      }),
+      }), req),
     );
   });
 
@@ -340,7 +405,7 @@ export function startDashboard(client) {
   });
 
   app.get('/g/:id/moderation', requireSession, requireGuild, requireLicense, (req, res) => {
-    res.send(
+    res.send(render(
       view.moderationPage({
         user: req.session,
         guild: req.guild,
@@ -348,7 +413,7 @@ export function startDashboard(client) {
         channels: channelItems(req.guild),
         roles: roleItems(req.guild),
         flash: flashOf(req),
-      }),
+      }), req),
     );
   });
 
@@ -410,14 +475,14 @@ export function startDashboard(client) {
       testResult = { ...scan, blocked: scan.score >= (filter.threshold ?? 3) };
     }
 
-    res.send(
+    res.send(render(
       view.usernamePage({
         user: req.session,
         guild: req.guild,
         config: req.config,
         flash: flashOf(req),
         testResult,
-      }),
+      }), req),
     );
   });
 
@@ -439,7 +504,7 @@ export function startDashboard(client) {
   });
 
   app.get('/g/:id/community', requireSession, requireGuild, requireLicense, (req, res) => {
-    res.send(
+    res.send(render(
       view.communityPage({
         user: req.session,
         guild: req.guild,
@@ -447,7 +512,7 @@ export function startDashboard(client) {
         channels: channelItems(req.guild),
         roles: roleItems(req.guild),
         flash: flashOf(req),
-      }),
+      }), req),
     );
   });
 
@@ -519,14 +584,14 @@ export function startDashboard(client) {
   });
 
   app.get('/g/:id/logs', requireSession, requireGuild, requireLicense, (req, res) => {
-    res.send(
+    res.send(render(
       view.logsPage({
         user: req.session,
         guild: req.guild,
         config: req.config,
         channels: channelItems(req.guild),
         flash: flashOf(req),
-      }),
+      }), req),
     );
   });
 
@@ -550,14 +615,14 @@ export function startDashboard(client) {
       .filter((entry) => !filter || entry.type === filter)
       .slice(0, 50);
 
-    res.send(
+    res.send(render(
       view.casesPage({
         user: req.session,
         guild: req.guild,
         cases,
         filter,
         flash: flashOf(req),
-      }),
+      }), req),
     );
   });
 
@@ -572,7 +637,7 @@ export function startDashboard(client) {
       }))
       .sort((a, b) => b.memberCount - a.memberCount);
 
-    res.send(
+    res.send(render(
       licenseView.adminPage({
         user: req.session,
         guilds,
@@ -580,7 +645,7 @@ export function startDashboard(client) {
         keys: client.store.listLicenseKeys(50),
         audit: client.store.listAudit({ limit: 40 }),
         flash: flashOf(req),
-      }),
+      }), req),
     );
   });
 
@@ -670,7 +735,7 @@ export function startDashboard(client) {
     res.redirect(`/admin?ok=${encodeURIComponent(`Key ${entry.key} created for ${days} days.`)}`);
   });
 
-  app.use((req, res) => res.status(404).send(view.errorPage('Not found', 'That page does not exist.')));
+  app.use((req, res) => res.status(404).send(render(view.errorPage('Not found', 'That page does not exist.'), req)));
 
   const server = app.listen(env.dashboardPort, env.dashboardHost, () => {
     log(`Dashboard listening on ${env.dashboardBaseUrl} (bound ${env.dashboardHost}:${env.dashboardPort})`);

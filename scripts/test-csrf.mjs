@@ -1,0 +1,75 @@
+// Dev-only: prove every dashboard page renders with a real CSRF token.
+// Usage: node scripts/test-csrf.mjs
+import assert from 'node:assert/strict';
+import * as view from '../src/dashboard/render.js';
+import * as license from '../src/dashboard/renderLicense.js';
+import { DEFAULT_GUILD_CONFIG } from '../src/store.js';
+
+const token = 'a'.repeat(48);
+const guild = {
+  id: '123456789012345678',
+  name: 'Test <b>Server</b>',
+  memberCount: 42,
+  members: { me: { permissions: { has: () => true } } },
+};
+const user = { id: '1', username: 'tester', globalName: 'Tester', guilds: [guild] };
+const config = structuredClone(DEFAULT_GUILD_CONFIG);
+const licenseState = { active: true, plan: 'pro', expiresAt: Date.now() + 86400000 };
+
+const pages = {
+  landingPage: view.landingPage({ error: null, configured: true }),
+  guildPickerPage: view.guildPickerPage({ user, guilds: [guild], botGuildIds: new Set([guild.id]) }),
+  overviewPage: view.overviewPage({
+    user, guild, config, license: licenseState,
+    stats: {
+      total: 3, actions: 12,
+      byType: { username: 2, report: 1 },
+      bySeverity: { low: 1, high: 2 },
+    },
+  }),
+  moderationPage: view.moderationPage({ user, guild, config, channels: [], roles: [] }),
+  usernamePage: view.usernamePage({ user, guild, config }),
+  communityPage: view.communityPage({ user, guild, config, channels: [], roles: [] }),
+  logsPage: view.logsPage({ user, guild, config, channels: [] }),
+  casesPage: view.casesPage({ user, guild, cases: [] }),
+  modulesPage: license.modulesPage({ user, guild, config, license: licenseState }),
+  activationPage: license.activationPage({ user, guild, config, license: licenseState }),
+  adminPage: license.adminPage({
+    user, guilds: [guild], requests: [], keys: [], audit: [],
+  }),
+  errorPage: view.errorPage('Not found', 'That page does not exist.'),
+};
+
+let checked = 0;
+let forms = 0;
+
+for (const [name, html] of Object.entries(pages)) {
+  if (!html) continue;
+  const out = view.withCsrf(html, token);
+  assert.ok(!out.includes('{{CSRF}}'), `${name}: placeholder survived`);
+  assert.ok(!/name="_csrf"\s+value=""/.test(out), `${name}: empty token`);
+
+  const count = (out.match(/name="_csrf"/g) || []).length;
+  // Only POST forms mutate state, so only they must carry a token.
+  const postForms = (out.match(/<form\b[^>]*method="post"/gi) || []).length;
+  assert.equal(count, postForms, `${name}: ${postForms} POST forms but ${count} tokens`);
+
+  forms += count;
+  checked += 1;
+
+  assert.ok(!/<script/i.test(out), `${name}: unexpected inline script`);
+  console.log(`${name.padEnd(16)} forms=${count} len=${out.length}`);
+}
+
+assert.ok(checked >= 10, 'too few pages rendered');
+assert.ok(forms >= 7, `only ${forms} forms carry a token`);
+console.log(`\nok: ${checked} pages, ${forms} forms, zero {{CSRF}} placeholders`);
+
+// Hostile guild name must never come out as raw markup.
+const hostile = view.guildPickerPage({
+  user: { ...user, guilds: [{ id: '1', name: '<img src=x onerror=alert(1)>' }] },
+  guilds: [{ id: '1', name: '<img src=x onerror=alert(1)>' }],
+  botGuildIds: new Set(),
+});
+assert.ok(!hostile.includes('<img src=x'), 'guild name was not escaped');
+console.log('ok: hostile guild name is escaped');
