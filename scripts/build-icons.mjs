@@ -78,6 +78,12 @@ async function render(size, bg, pad, file, { square = true } = {}) {
     width: size, height: size, deviceScaleFactor: 1, mobile: false,
   });
 
+  // Chrome composites a transparent page onto black unless told otherwise, which
+  // is how a "transparent" PNG ends up with a black plate behind the mark.
+  await call('Emulation.setDefaultBackgroundColorOverride', {
+    color: bg === 'transparent' ? { r: 0, g: 0, b: 0, a: 0 } : { r: 0, g: 0, b: 0, a: 255 },
+  });
+
   const inner = Math.round(size * (1 - pad * 2));
   const html = `<!doctype html><html><head><meta charset="utf-8"><style>
     html,body{margin:0;padding:0;background:${bg};width:${size}px;height:${size}px;

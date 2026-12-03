@@ -42,7 +42,7 @@ function page({ w, h, body, bg = '#ffffff' }) {
     .word{font-size:${Math.round(h * 0.052)}px;font-weight:600;letter-spacing:.22em;
       text-transform:uppercase;color:#6b6b71;margin-bottom:${Math.round(h * 0.035)}px}
     h1{font-size:${Math.round(h * 0.105)}px;line-height:1.06;letter-spacing:-.032em;
-      font-weight:600;max-width:14ch}
+      font-weight:600;max-width:16ch;text-wrap:balance}
     p{margin-top:${Math.round(h * 0.038)}px;font-size:${Math.round(h * 0.042)}px;
       line-height:1.45;color:#5f5f66;max-width:32ch}
     .grad{background:linear-gradient(97deg,#2f8cff 4%,#8e6bf0 46%,#e0559a 76%,#f0a24b 100%);
