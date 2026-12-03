@@ -87,6 +87,7 @@ migration is worse than a manual one. To move an existing install:
 
 `node scripts/test-backend.mjs` checks the PostgreSQL backend against a stub
 driver: one row per collection, partial writes, upserts, transactions and load.
-It also opens a real `pg` pool against a closed port, to prove an unreachable
-database fails with a readable message and never prints the password.
-Run it after changing SQL in `backend.js`.
+When `pg` is installed it also opens a real pool against a closed port, to prove
+an unreachable database fails with a readable message and never prints the
+password; without `pg` that one check is skipped, because a JSON-only install is
+a valid deployment. Run it after changing SQL in `backend.js`.

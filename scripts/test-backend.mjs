@@ -143,19 +143,26 @@ console.log('postgres backend');
 {
   // A database that cannot be reached must fail loudly and hide the password,
   // rather than starting empty and overwriting real data on the first save.
-  const unreachable = new PostgresBackend('postgres://user:sup3rsecret@127.0.0.1:59999/db');
-  let message = '';
-  try {
-    await unreachable.load();
-  } catch (err) {
-    message = err.message;
+  // `pg` is an optional dependency, so skip when a JSON-only install lacks it.
+  const hasPg = await import('pg').then(() => true).catch(() => false);
+
+  if (!hasPg) {
+    console.log('  --  skipped the live connection check: "pg" is not installed');
+  } else {
+    const unreachable = new PostgresBackend('postgres://user:sup3rsecret@127.0.0.1:59999/db');
+    let message = '';
+    try {
+      await unreachable.load();
+    } catch (err) {
+      message = err.message;
+    }
+    assert.ok(message, 'an unreachable database throws');
+    assert.match(message, /Could not reach PostgreSQL/);
+    assert.ok(!message.includes('sup3rsecret'), 'password never appears in the error');
+    assert.equal(unreachable.pool, null, 'the pool is reset so a retry is clean');
+    await unreachable.close();
+    ok('an unreachable database fails loudly and hides the password');
   }
-  assert.ok(message, 'an unreachable database throws');
-  assert.match(message, /Could not reach PostgreSQL/);
-  assert.ok(!message.includes('sup3rsecret'), 'password never appears in the error');
-  assert.equal(unreachable.pool, null, 'the pool is reset so a retry is clean');
-  await unreachable.close();
-  ok('an unreachable database fails loudly and hides the password');
 }
 
 {
@@ -164,7 +171,7 @@ console.log('postgres backend');
   const dbStore = new Store(path.join(tmpdir(), 'prism-never.json'), {
     databaseUrl: 'postgres://user:sup3rsecret@127.0.0.1:59999/db',
   });
-  await assert.rejects(() => dbStore.loadAsync(), /Could not reach PostgreSQL/);
+  await assert.rejects(() => dbStore.loadAsync(), /pg.*not installed|Could not reach PostgreSQL/);
   ok('a database failure stops the bot from starting empty');
 
   const fresh = new Store(path.join(mkdtempSync(path.join(tmpdir(), 'prism-fresh-')), 'p.json'));
