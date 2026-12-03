@@ -18,6 +18,13 @@ import { onInteractionCreate } from './handlers/interactionCreate.js';
 import { registerCommands } from './commands/register.js';
 import { startDashboard } from './dashboard/server.js';
 import { error, log, warn } from './util/log.js';
+import {
+  handleStarboard,
+  handleVoiceJoin,
+  startBumpReminder,
+  tickVoiceXp,
+} from './automation/message.js';
+import { startFeedPoller, startPurgeWorker } from './services/feedPoller.js';
 
 assertEnv();
 
@@ -69,6 +76,14 @@ client.once(Events.ClientReady, async (ready) => {
   }
 
   client.dashboard = startDashboard(client);
+
+  // Background jobs. Each returns a stop function.
+  client.jobs = [
+    startFeedPoller(client),
+    startPurgeWorker(client),
+    startBumpReminder(client)?.stop,
+  ].filter(Boolean);
+  client.voiceXp = tickVoiceXp(client);
 });
 
 client.on(Events.MessageCreate, (message) => {
@@ -92,7 +107,27 @@ client.on(Events.GuildMemberUpdate, (oldMember, newMember) => {
 client.on(Events.InteractionCreate, (interaction) => {
   onInteractionCreate(client, interaction).catch((err) => error('Interaction handler failed', err));
 });
+client.on(Events.VoiceStateUpdate, (oldState, newState) => {
+  handleVoiceJoin(client, oldState, newState).catch((err) => error('Voice automation failed', err));
+});
+client.on(Events.MessageReactionAdd, (reaction, user) => {
+  // A partial reaction has no message body yet, so wait for the fetch before
+  // reading its content. Without this, a starboard reaction on an uncached
+  // message silently throws.
+  const run = async () => {
+    if (reaction.partial) {
+      const fetched = await reaction.fetch().catch(() => null);
+      if (!fetched) return;
+    }
+    if (user.bot) return;
+    const guild = reaction.message.guild;
+    if (!guild) return;
+    const config = client.store.getGuild(guild.id);
+    await handleStarboard(client, reaction, user, config);
+  };
 
+  run().catch((err) => error('Starboard failed', err));
+});
 client.on(Events.GuildDelete, (guild) => {
   // Discord only emits this when the bot is actually removed or the server is
   // deleted; a temporary outage fires GuildUnavailable instead. So we delete
@@ -120,6 +155,14 @@ async function shutdown(signal) {
   log(`${signal} received, saving data and shutting down.`);
   client.raid?.stop();
   client.dashboard?.close?.();
+  for (const stop of client.jobs ?? []) {
+    try {
+      stop?.();
+    } catch {
+      // A timer that already fired is fine to skip.
+    }
+  }
+  clearInterval(client.voiceXp);
   try {
     await client.store.flush();
   } catch (err) {

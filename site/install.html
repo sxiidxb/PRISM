@@ -81,14 +81,20 @@
   <main id="main">
     <h1>Add PRISM to your server</h1>
     <p class="lead">
-      Adding takes about a minute. You need to own the server, or have the Manage Server
-      permission. After you add PRISM, send an activation request and the owner will switch
-      your server on.
+      Sign in with Discord first, then pick the server you want PRISM on. You need to own the
+      server, or have the Manage Server permission. After PRISM joins, send an activation request
+      and the owner will switch your server on.
     </p>
 
     <div class="pick">
-      <a href="https://discord.com/api/oauth2/authorize?client_id=1577699284395229266&amp;permissions=1099511720982&amp;scope=bot%20applications.commands">Add to Discord</a>
-      <a class="ghost" href="https://dashboard.prismbot.cc.cd/guilds">I already added it</a>
+      <a href="https://dashboard.prismbot.cc.cd/guilds">Sign in with Discord</a>
+      <a class="ghost" href="https://discord.com/api/oauth2/authorize?client_id=1577699284395229266&amp;permissions=1099511720982&amp;scope=bot%20applications.commands">Already signed in? Add directly</a>
+    </div>
+
+    <div class="callout">
+      <strong>One bot, one server.</strong>
+      Each server gets a single PRISM. If you already added it to a server, the dashboard shows
+      <b>Manage</b> there instead of <b>Add</b>.
     </div>
 
     <h2>What PRISM asks for, and why</h2>
@@ -102,21 +108,28 @@
       <li><b>Kick and ban members</b><span>only when a rule you set says to, or when staff run the command.</span></li>
       <li><b>Timeout members</b><span>so it can slow someone down without removing them.</span></li>
       <li><b>Manage roles</b><span>so it can give new members their roles and run the role panel.</span></li>
-      <li><b>Manage channels</b><span>so it can create private ticket channels and the log channel.</span></li>
+      <li><b>Manage channels</b><span>so it can create private ticket and ModMail channels, and the log channel.</span></li>
       <li><b>Send messages and embeds</b><span>so it can reply, log and post announcements.</span></li>
     </ul>
     <p>
-      PRISM never asks to read your direct messages, and it only works in servers it has been
-      added to. It stores text and names, never images or files.
+      PRISM never reads your conversations with other people. The only direct messages it receives
+      are the ones members choose to send the bot for ModMail, and those go to that server's staff.
+      It stores text and names, never images or files.
     </p>
 
     <h2>After you add it</h2>
     <ol class="after">
       <li><b>Sign in to the dashboard.</b> Use Discord so PRISM knows which servers you can change.</li>
-      <li><b>Pick your server.</b> You only see servers you are allowed to manage.</li>
+      <li><b>Pick your server.</b> You only see servers you are allowed to manage. Servers without PRISM show an <b>Add PRISM</b> button; servers that already have it show <b>Manage</b>.</li>
       <li><b>Ask for activation.</b> Send one request. The owner reviews it and switches your server on.</li>
       <li><b>Turn on what you need.</b> Once it is active, each part is one click.</li>
     </ol>
+
+    <div class="callout">
+      <strong>Need a custom bot?</strong> PRISM is also open to custom orders:
+      <a href="mailto:sxxiii.editz@gmail.com?subject=PRISM%20custom%20order">sxxiii.editz@gmail.com</a>
+      or <a href="https://discord.gg/wRyCRF75At" target="_blank" rel="noopener noreferrer">the support server</a>.
+    </div>
 
     <div class="callout">
       <strong>Something not working?</strong> Ask in the support server:

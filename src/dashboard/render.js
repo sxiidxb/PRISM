@@ -65,9 +65,11 @@ label.field{display:block;margin:0 0 14px}
 label.field span{display:block;font-size:13px;color:var(--muted);margin-bottom:5px}
 input[type=text],input[type=number],select,textarea{width:100%;background:#171210;border:1px solid var(--line);color:var(--text);border-radius:10px;padding:10px 12px;font:inherit}
 textarea{min-height:90px;resize:vertical}
-select[multiple]{min-height:130px}
+select[multiple]{min-height:104px;max-height:180px}
 input[type=checkbox]{accent-color:var(--green);width:16px;height:16px;margin-right:8px;vertical-align:-2px}
-.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:0 16px}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:0 16px;align-items:start}
+/* A toggle sits at the top of its cell so it lines up with the field beside it. */
+.row .checkline{margin:0 0 14px;align-self:start}
 .checks{display:flex;flex-wrap:wrap;gap:14px 22px;margin:4px 0 14px}
 .checks label{font-size:14px;color:var(--text)}
 .actions{display:flex;gap:10px;align-items:center;margin-top:6px}
@@ -154,6 +156,10 @@ function nav(guildId, active, { locked = false } = {}) {
         ['moderation', 'Moderation'],
         ['username', 'Username shield'],
         ['community', 'Community'],
+        ['automations', 'Automations'],
+        ['modmail', 'ModMail'],
+        ['website', 'Website posts'],
+        ['send', 'Send message'],
         ['logs', 'Logs'],
         ['cases', 'Cases'],
       ];
@@ -185,7 +191,7 @@ export function landingPage({ error, configured }) {
   });
 }
 
-export function guildPickerPage({ user, guilds, botGuildIds, licenses = {}, flash }) {
+export function guildPickerPage({ user, guilds, botGuildIds, licenses = {}, flash, inviteBase }) {
   const cards = guilds.length
     ? guilds
         .map(
@@ -202,7 +208,8 @@ export function guildPickerPage({ user, guilds, botGuildIds, licenses = {}, flas
                 licenses[guild.id]?.active ? 'on' : 'warn'
               }">${licenses[guild.id]?.active ? 'Active' : 'Waiting for owner'}</span>
               <a class="btn secondary" href="/g/${guild.id}">Manage</a>`
-            : '<span class="pill warn">PRISM not added</span>'
+            : `<span class="pill warn">Not added</span>
+              <a class="btn secondary" href="${esc(inviteBase ?? '')}&guild_id=${guild.id}&disable_guild_select=true" target="_blank" rel="noopener noreferrer">Add PRISM</a>`
         }
       </div>`,
         )
@@ -214,7 +221,7 @@ export function guildPickerPage({ user, guilds, botGuildIds, licenses = {}, flas
     user,
     body: `
 <h1>Choose a server</h1>
-<p class="sub">Settings apply instantly and do not need a restart.</p>
+<p class="sub">Settings apply instantly and do not need a restart. Servers without PRISM get an Add button; once it is in, the same button becomes Manage.</p>
 ${flashHtml(flash)}
 <div class="grid">${cards}</div>`,
   });

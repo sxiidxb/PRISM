@@ -9,6 +9,9 @@ import { commandMap } from '../commands/index.js';
 import { env } from '../config.js';
 import { isOwner, licenseState } from '../licensing.js';
 import { error as logError } from '../util/log.js';
+import { SAY_MODAL_PREFIX, handleSayModal } from '../commands/say.js';
+import { handleCoreComponent } from '../commands/core.js';
+import { handleModmailComponent } from './modmailComponents.js';
 
 /**
  * Nothing is exempt from activation. A server that the owner has not switched
@@ -37,7 +40,25 @@ function activationPayload(guildId) {
 export async function onInteractionCreate(client, interaction) {
   const owner = isOwner(interaction.user?.id, env.ownerId);
 
-  if (interaction.isButton()) {
+  // Modals are acknowledged by their own submission, so they are routed before
+  // any gating that would need a reply.
+  if (interaction.isModalSubmit()) {
+    if (interaction.customId.startsWith(SAY_MODAL_PREFIX)) {
+      await handleSayModal(interaction, client);
+      return;
+    }
+    const handled = await handleModmailComponent(interaction, client);
+    if (handled) return;
+    return;
+  }
+
+  if (interaction.isAutocomplete()) {
+    const command = commandMap.get(interaction.commandName);
+    if (command?.autocomplete) await command.autocomplete(interaction, client);
+    return;
+  }
+
+  if (interaction.isButton() || interaction.isStringSelectMenu() || interaction.isChannelSelectMenu()) {
     if (!owner && interaction.guildId) {
       const config = client.store.getGuild(interaction.guildId);
       if (!licenseState(config).active) {
@@ -51,6 +72,9 @@ export async function onInteractionCreate(client, interaction) {
       await handleVerifyButton(interaction, client);
       return;
     }
+
+    if (await handleCoreComponent(interaction, client)) return;
+    if (await handleModmailComponent(interaction, client)) return;
 
     const { handleComponent } = await import('./components.js');
     await handleComponent(interaction, client);

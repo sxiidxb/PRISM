@@ -5,6 +5,7 @@ import { sendGuildLog } from '../services/guildLog.js';
 import { applyTemplate } from '../services/templates.js';
 import { accountAgeDays, discordTimestamp } from '../util/format.js';
 import { licenseState } from '../licensing.js';
+import { runJoinAutomations } from '../automation/message.js';
 import { error } from '../util/log.js';
 
 const WELCOME_COLOR = 0x22c55e;
@@ -15,6 +16,10 @@ export async function onGuildMemberAdd(client, member) {
 
   // A server the owner has not switched on does nothing to new members.
   if (!licenseState(config).active) return;
+
+  // Anti-raid and the young-account filter run before anything is granted.
+  const removed = await runJoinAutomations(client, member, config).catch(() => false);
+  if (removed) return;
 
   const filter = config.usernameFilter;
 

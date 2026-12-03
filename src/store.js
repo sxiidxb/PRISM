@@ -28,7 +28,41 @@ export const DEFAULT_GUILD_CONFIG = Object.freeze({
   customWords: [],
 
   // Which spectra are switched on for this server.
-  modules: { shield: true, onboarding: true, pulse: false, desk: false, stream: false, spark: true },
+  modules: {
+    shield: true,
+    onboarding: true,
+    pulse: false,
+    desk: false,
+    stream: false,
+    spark: true,
+    modmail: false,
+  },
+
+  // Automation switches. Every one is off unless a manager turns it on, so a
+  // newly invited server is quiet by default apart from the safety core.
+  automations: {
+    antiRaid: { enabled: false, joins: 10, seconds: 60, action: 'lockdown' },
+    newAccountFilter: { enabled: false, days: 7, action: 'kick' },
+    antiNuke: { enabled: false, windowSeconds: 30, threshold: 3 },
+    spam: { enabled: true, messages: 6, seconds: 6, action: 'timeout', minutes: 10 },
+    duplicate: { enabled: true, count: 3, seconds: 20 },
+    massMention: { enabled: true, limit: 6 },
+    caps: { enabled: false, percent: 70, minLength: 12 },
+    invites: { enabled: true },
+    phishing: { enabled: true },
+    sticky: { enabled: false, channelId: null, message: '', seconds: 0, every: 8 },
+    autoThread: { enabled: false, channelIds: [] },
+    autoPublish: { enabled: false },
+    autoReact: { enabled: false, emojis: [] },
+    starboard: { enabled: false, channelId: null, threshold: 3, emoji: '⭐' },
+    autoPurge: { enabled: false, channelIds: [], afterHours: 24 },
+    voiceCreate: { enabled: false, channelId: null, categoryId: null },
+    voiceXp: { enabled: true, perMinute: 2 },
+    boostThanks: { enabled: false, channelId: null },
+    bumpReminder: { enabled: false, channelId: null, everyHours: 2 },
+    feeds: { enabled: false, items: [] },
+    backups: { enabled: false, everyHours: 24 },
+  },
 
   // License & activation. Inactive servers keep safety modules, nothing else.
   license: {
@@ -69,6 +103,34 @@ export const DEFAULT_GUILD_CONFIG = Object.freeze({
 
   tickets: { staffRoleId: null, categoryId: null, counter: 0 },
 
+  // ModMail. Off until a manager turns it on, because it reads DMs.
+  modmail: {
+    enabled: false,
+    inboxChannelId: null,
+    logChannelId: null,
+    staffRoleId: null,
+    anonymous: false,
+    greeting: 'Thank you for contacting {server}. A member of staff will reply here soon.',
+    closeMessage: 'This conversation has been closed. Send another message if you need help again.',
+    snippets: [],
+    blockedUserIds: [],
+    openThreads: 0,
+  },
+
+  // Website post sync: one feed per server, plus the last items seen so a post
+  // is not repeated when the feed is polled again.
+  websiteFeed: {
+    enabled: false,
+    url: '',
+    channelId: null,
+    // Bearer token a site sends with a post. Null means the webhook is off.
+    token: null,
+    lastItemId: null,
+    lastCheckedAt: null,
+    lastError: null,
+    lastPosted: 0,
+  },
+
   logs: {
     channelId: null,
     messageDelete: true,
@@ -97,7 +159,9 @@ function isPlainObject(value) {
 /** Fill in missing default keys in place, so callers keep one stable reference. */
 function applyDefaults(target, defaults) {
   for (const [key, value] of Object.entries(defaults)) {
-    if (!(key in target)) {
+    if (!(key in target) || (target[key] === null && isPlainObject(value))) {
+      // A stored null for a whole block (or a key an older build never wrote)
+      // means "use the defaults", not "this config has no settings".
       target[key] = clone(value);
     } else if (isPlainObject(value) && isPlainObject(target[key])) {
       applyDefaults(target[key], value);
@@ -115,7 +179,12 @@ export class Store {
       audit: [],
       requests: [],
       levels: {},
-      meta: { caseCounter: 0, auditCounter: 0, requestCounter: 0 },
+      // One row per synced website post, so an "updated" post edits the same
+      // Discord message instead of posting again.
+      websitePosts: [],
+      // Open and closed ModMail conversations.
+      modmailThreads: [],
+      meta: { caseCounter: 0, auditCounter: 0, requestCounter: 0, threadCounter: 0 },
     };
     this.saveTimer = null;
   }
@@ -129,7 +198,15 @@ export class Store {
       this.data.audit = Array.isArray(parsed.audit) ? parsed.audit : [];
       this.data.requests = Array.isArray(parsed.requests) ? parsed.requests : [];
       this.data.levels = parsed.levels ?? {};
-      this.data.meta = { caseCounter: 0, auditCounter: 0, requestCounter: 0, ...(parsed.meta ?? {}) };
+      this.data.websitePosts = Array.isArray(parsed.websitePosts) ? parsed.websitePosts : [];
+      this.data.modmailThreads = Array.isArray(parsed.modmailThreads) ? parsed.modmailThreads : [];
+      this.data.meta = {
+        caseCounter: 0,
+        auditCounter: 0,
+        requestCounter: 0,
+        threadCounter: 0,
+        ...(parsed.meta ?? {}),
+      };
     } catch (err) {
       if (err.code !== 'ENOENT') {
         error(`Could not read ${this.file}; starting with empty data.`, err.message);
@@ -326,6 +403,7 @@ export class Store {
 
   // ---------------------------------------------------- activation requests
   addRequest({ guildId, userId, userTag, note }) {
+    // One pending request per server: asking twice just returns the first one.
     const existing = this.data.requests.find(
       (entry) => entry.guildId === guildId && entry.status === 'pending',
     );
@@ -377,5 +455,126 @@ export class Store {
       .map(([userId, data]) => ({ userId, ...data }))
       .sort((a, b) => b.xp - a.xp)
       .slice(0, limit);
+  }
+
+  // ------------------------------------------------------ website post sync
+  /**
+   * The stored Discord message for a feed item, if we already posted it. This is
+   * what lets an "updated" post edit its message instead of posting a duplicate.
+   */
+  findWebsitePost(guildId, externalId) {
+    return (
+      this.data.websitePosts.find(
+        (entry) => entry.guildId === guildId && entry.externalId === String(externalId),
+      ) ?? null
+    );
+  }
+
+  saveWebsitePost({ guildId, externalId, messageId, channelId, title = null, hash = null }) {
+    const existing = this.findWebsitePost(guildId, externalId);
+    if (existing) {
+      existing.messageId = messageId ?? existing.messageId;
+      existing.channelId = channelId ?? existing.channelId;
+      existing.title = title ?? existing.title;
+      existing.hash = hash ?? existing.hash;
+      existing.updatedAt = Date.now();
+      this.save();
+      return existing;
+    }
+
+    const entry = {
+      guildId,
+      externalId: String(externalId),
+      messageId: messageId ?? null,
+      channelId: channelId ?? null,
+      title,
+      hash,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+    this.data.websitePosts.push(entry);
+    // Keep the file bounded; older sync records are only useful for dedupe.
+    if (this.data.websitePosts.length > 2_000) {
+      this.data.websitePosts.splice(0, this.data.websitePosts.length - 2_000);
+    }
+    this.save();
+    return entry;
+  }
+
+  listWebsitePosts(guildId, limit = 50) {
+    return this.data.websitePosts
+      .filter((entry) => entry.guildId === guildId)
+      .slice(-limit)
+      .reverse();
+  }
+
+  // -------------------------------------------------------------- modmail
+  addModmailThread({ guildId, userId, userTag, channelId = null }) {
+    this.data.meta.threadCounter = (this.data.meta.threadCounter ?? 0) + 1;
+    const entry = {
+      id: this.data.meta.threadCounter,
+      guildId,
+      userId,
+      userTag,
+      channelId,
+      status: 'open',
+      createdAt: Date.now(),
+      closedAt: null,
+      lastMessageAt: Date.now(),
+    };
+    this.data.modmailThreads.push(entry);
+    this.save();
+    return entry;
+  }
+
+  findOpenModmail(guildId, userId) {
+    return (
+      this.data.modmailThreads.find(
+        (entry) => entry.guildId === guildId && entry.userId === userId && entry.status === 'open',
+      ) ?? null
+    );
+  }
+
+  /** Every open thread for one person, used to route a DM or show a picker. */
+  findOpenModmailForUser(userId) {
+    return this.data.modmailThreads.filter(
+      (entry) => entry.userId === userId && entry.status === 'open',
+    );
+  }
+
+  findModmailByChannel(channelId) {
+    // A thread that never got a channel must not match an empty lookup, or a
+    // stale record would swallow ordinary messages.
+    if (!channelId) return null;
+    return (
+      this.data.modmailThreads.find(
+        (entry) => entry.channelId === channelId && entry.status === 'open',
+      ) ?? null
+    );
+  }
+
+  touchModmail(id) {
+    const entry = this.data.modmailThreads.find((item) => item.id === Number(id));
+    if (entry) {
+      entry.lastMessageAt = Date.now();
+      this.save();
+    }
+    return entry ?? null;
+  }
+
+  closeModmail(id) {
+    const entry = this.data.modmailThreads.find((item) => item.id === Number(id));
+    if (!entry) return null;
+    entry.status = 'closed';
+    entry.closedAt = Date.now();
+    this.save();
+    return entry;
+  }
+
+  listModmailThreads(guildId, { status = null, limit = 50 } = {}) {
+    return this.data.modmailThreads
+      .filter((entry) => entry.guildId === guildId && (!status || entry.status === status))
+      .slice(-limit)
+      .reverse();
   }
 }

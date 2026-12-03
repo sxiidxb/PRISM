@@ -35,9 +35,10 @@
       </a>
 
       <nav class="nav-links" id="nav-links" aria-label="Main">
-        <a href="#what">What it does</a>
+        <a href="#features">Features</a>
         <a href="#start">How it works</a>
         <a href="#safety">Safety</a>
+        <a href="#order">Custom orders</a>
         <a href="https://dashboard.prismbot.cc.cd/guilds">Dashboard</a>
         <a href="https://discord.gg/wRyCRF75At" target="_blank" rel="noopener noreferrer">Support</a>
       </nav>
@@ -56,13 +57,14 @@
       <p class="kicker">PRISM for Discord</p>
       <h1>A bot that keeps<br><span class="grad">your server safe.</span></h1>
       <p class="lede">
-        PRISM removes bad messages, checks new members and runs tickets.
-        You turn on only the parts you want, and set it up from one simple dashboard.
+        PRISM removes bad messages, checks new members, runs tickets and keeps a private
+        inbox for your staff. You turn on only the parts you want, and set it up from one
+        simple dashboard.
       </p>
 
       <div class="cta">
         <a class="btn" href="install.html">Add to Discord</a>
-        <a class="link" href="#what">See what it does <span aria-hidden="true">›</span></a>
+        <a class="link" href="#features">See what it does <span aria-hidden="true">›</span></a>
       </div>
       <p class="note">Free to add · Ask the owner to activate your server after adding</p>
 
@@ -91,52 +93,132 @@
       <p class="caption">A look at the PRISM dashboard. Every module and setting lives in one place.</p>
     </section>
 
-    <section id="what" class="section">
+    <section id="features" class="section">
       <div class="wrap">
-        <h2>Six parts. Turn on what you need.</h2>
-        <p class="sub">Each part can be switched on or off for each server.</p>
+        <h2>Everything in one bot.</h2>
+        <p class="sub">
+          Six parts, and every switch inside them belongs to your server. Turn on one or turn on all
+          of them. Nothing changes for a server the owner has not activated.
+        </p>
 
         <ul class="tiles">
           <li class="tile big">
-            <img src="assets/logo/prism-mark.svg" alt="" class="tile-mark" width="52" height="52">
+            <p class="tile-eyebrow">Scanning</p>
             <h3>Shield</h3>
-            <p>Reads messages and removes the bad ones. Stops bad words, bad names and spam raids before people see them.</p>
+            <p>
+              Reads messages and removes the bad ones before anyone sees them. Scam links, invite
+              spam, all-caps walls, copy-paste floods and rule-breaking names are handled quietly,
+              with a case record for staff.
+            </p>
           </li>
           <li class="tile big">
+            <p class="tile-eyebrow">Cases</p>
+            <h3>Moderation</h3>
+            <p>
+              Warnings, timeouts, kicks and bans with a repeat-offender ladder. Every action is logged,
+              and members can see why it happened instead of guessing.
+            </p>
+          </li>
+          <li class="tile">
             <h3>Onboarding</h3>
-            <p>Welcomes new members, gives them roles and lets them verify with one button.</p>
+            <p>Welcomes, goodbyes, auto-roles and a one-button verification gate.</p>
           </li>
           <li class="tile">
-            <h3>Pulse</h3>
-            <p>Gives points for chatting. Members check their level with <code>/rank</code>.</p>
+            <h3>Community</h3>
+            <p>Polls, reminders, announcements, self-assign roles and activity levels.</p>
           </li>
           <li class="tile">
-            <h3>Desk</h3>
-            <p>Makes a ticket panel. Staff get a private channel and can close it when done.</p>
-          </li>
-          <li class="tile">
-            <h3>Spark</h3>
-            <p>Polls, reminders, announcements and simple auto replies.</p>
+            <h3>Tickets</h3>
+            <p>
+              A panel members press to open a private channel. Staff claim, answer and close it, and
+              the transcript is saved.
+            </p>
           </li>
           <li class="tile wide">
-            <h3>Stream <span class="soon">Coming soon</span></h3>
-            <p>Posts Twitch and YouTube alerts and free game news. You will not need a second bot.</p>
-            <a class="link" href="https://discord.gg/wRyCRF75At" target="_blank" rel="noopener noreferrer">Follow progress <span aria-hidden="true">›</span></a>
+            <div class="wide-copy">
+              <h3>ModMail</h3>
+              <p>
+                A private inbox for people who do not want to post in public. They write in DMs, your
+                staff answer from one channel, and every closed conversation leaves an HTML transcript.
+              </p>
+            </div>
+            <a class="link" href="install.html">Set it up <span aria-hidden="true">›</span></a>
           </li>
         </ul>
+
+        <div class="showcase">
+          <article class="show-card">
+            <h3>Website posts, once</h3>
+            <p>
+              Point PRISM at your blog feed, or send a post from your site. Edits update the same
+              Discord message, so a corrected post does not show up twice.
+            </p>
+          </article>
+          <article class="show-card">
+            <h3>Send as PRISM</h3>
+            <p>
+              Write an announcement from the dashboard or with <code>/say</code>, pick a channel and
+              post it as the bot, with or without an embed.
+            </p>
+          </article>
+          <article class="show-card">
+            <h3>Automations that stay quiet</h3>
+            <p>
+              Anti-raid joins, young-account filters, sticky notes, starboards, auto-threads,
+              join-to-create voice rooms and bump reminders. Each one is its own switch.
+            </p>
+          </article>
+        </div>
+
+        <p class="caption">
+          Looking for a command? Run <code>/prism-cmds</code> in your server, or open the dashboard.
+        </p>
       </div>
     </section>
 
-    <section id="start" class="section soft">
+    <section id="start" class="section">
       <div class="wrap">
         <h2>Set up in four steps.</h2>
         <p class="sub">You need to own the server or have the Manage Server permission.</p>
         <ol class="steps">
-          <li><h3>Add the bot</h3><p>Press Add to Discord and pick your server.</p></li>
-          <li><h3>Sign in</h3><p>Use Discord so PRISM knows which servers you can change.</p></li>
+          <li><h3>Sign in</h3><p>Use Discord on the install page so PRISM knows which servers you can change.</p></li>
+          <li><h3>Add the bot</h3><p>Pick your server and approve the short permission list.</p></li>
           <li><h3>Ask for activation</h3><p>Send one request from your server's page. The owner reviews it.</p></li>
           <li><h3>Turn things on</h3><p>Once it is active, click the parts you want.</p></li>
         </ol>
+      </div>
+    </section>
+
+    <section id="order" class="section soft">
+      <div class="wrap">
+        <div class="order">
+          <div class="order-copy">
+            <p class="kicker">Custom orders</p>
+            <h2>Want a bot built for your server?</h2>
+            <p class="sub">
+              PRISM handles the everyday work. If you need something built around how your community
+              already runs, tell me what you have in mind and we will work it out together.
+            </p>
+            <ul class="order-list">
+              <li>Custom commands and workflows for your server</li>
+              <li>Private dashboards and staff tools</li>
+              <li>One bot, one server, set up for you</li>
+            </ul>
+          </div>
+
+          <div class="order-card">
+            <h3>Get in touch</h3>
+            <p>Email is best. Messages usually get a reply the same day.</p>
+            <a class="btn order-btn" href="mailto:sxxiii.editz@gmail.com?subject=PRISM%20custom%20order">
+              Order via Email
+            </a>
+            <p class="order-mail">sxxiii.editz@gmail.com</p>
+            <p class="order-or">or talk to me on Discord</p>
+            <a class="link" href="https://discord.gg/wRyCRF75At" target="_blank" rel="noopener noreferrer">
+              Join the support server <span aria-hidden="true">›</span>
+            </a>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -173,9 +255,10 @@
           <span>PRISM</span>
         </a>
         <nav class="foot-links" aria-label="Footer">
-          <a href="#what">What it does</a>
+          <a href="#features">Features</a>
           <a href="#start">How it works</a>
           <a href="#safety">Safety</a>
+          <a href="#order">Custom orders</a>
           <a href="https://dashboard.prismbot.cc.cd/guilds">Dashboard</a>
           <a href="https://discord.gg/wRyCRF75At" target="_blank" rel="noopener noreferrer">Support</a>
           <a href="terms.html">Terms</a>

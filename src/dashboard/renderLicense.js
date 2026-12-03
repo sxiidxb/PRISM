@@ -129,7 +129,8 @@ ${flashHtml(flash)}
       ${check('moduleOnboarding', 'Onboarding — welcome, auto-role, verification, role panels', on('onboarding'))}
       ${check('modulePulse', 'Pulse — activity points, /rank and /leaderboard', on('pulse'))}
       ${check('moduleDesk', 'Desk — ticket panel and private ticket channels', on('desk'))}
-      ${check('moduleSpark', 'Spark — polls, reminders and auto-responders', on('spark'))}
+      ${check('moduleSpark', 'Spark - polls, reminders and auto-responders', on('spark'))}
+      ${check('moduleModmail', 'ModMail - private staff inbox in DMs', on('modmail'))}
     </div>
     <p class="hint">Stream alerts are not available yet.</p>
   </section>

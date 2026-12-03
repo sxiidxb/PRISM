@@ -3,9 +3,31 @@ import { scanMessage } from '../detection/scan.js';
 import { maybeAutoRespond } from '../services/autorespond.js';
 import { grantXp } from '../services/levels.js';
 import { licenseState } from '../licensing.js';
+import { relayStaffMessage, relayUserMessage } from '../services/modmail.js';
+import {
+  handleChannelAutomations,
+  handleSticky,
+  runMessageAutomations,
+} from '../automation/message.js';
 
 export async function onMessageCreate(client, message) {
-  if (!message.inGuild() || message.author.bot || message.system) return;
+  if (message.author.bot || message.system) return;
+
+  // Direct messages are ModMail. A DM never touches moderation: there is no
+  // guild to moderate.
+  if (!message.inGuild()) {
+    if (!message.content && message.attachments.size === 0) return;
+    await relayUserMessage(client, message).catch(() => {});
+    return;
+  }
+
+  // Staff answering a ModMail conversation type in the private channel rather
+  // than running /mm-reply. That has to work before anything else.
+  if (client.store.findModmailByChannel(message.channelId)) {
+    await relayStaffMessage(client, message).catch(() => {});
+    return;
+  }
+
   if (!message.content && message.attachments.size === 0) return;
 
   const config = client.store.getGuild(message.guildId);
@@ -13,6 +35,14 @@ export async function onMessageCreate(client, message) {
   // Inert until the owner activates the server: no scanning, no points, no
   // auto-responders, and no case stored.
   if (!licenseState(config).active) return;
+
+  // Public automations run first. A handled message stops here so a deleted
+  // message is never also scanned.
+  const handled = await runMessageAutomations(client, message, config).catch(() => false);
+  if (handled) return;
+
+  await handleChannelAutomations(client, message, config).catch(() => {});
+  await handleSticky(client, message, config).catch(() => {});
 
   if (config.modules.spark !== false) {
     await maybeAutoRespond(message, config);

@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import * as view from '../src/dashboard/render.js';
 import * as license from '../src/dashboard/renderLicense.js';
+import * as features from '../src/dashboard/renderFeatures.js';
 import { DEFAULT_GUILD_CONFIG } from '../src/store.js';
 
 const token = 'a'.repeat(48);
@@ -53,6 +54,10 @@ const pages = {
   adminPage: license.adminPage({
     user, guilds: [guild], requests: [], audit: [],
   }),
+  automationsPage: features.automationsPage({ user, guild, config, channels: [], voiceChannels: [] }),
+  modmailPage: features.modmailPage({ user, guild, config, channels: [], roles: [], threads: [] }),
+  websitePage: features.websitePage({ user, guild, config, channels: [], posts: [], siteBase: 'https://dashboard.example' }),
+  sendPage: features.sendPage({ user, guild, config, channels: [] }),
   errorPage: view.errorPage('Not found', 'That page does not exist.'),
 };
 

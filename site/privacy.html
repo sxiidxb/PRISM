@@ -32,7 +32,7 @@
 
   <main id="main">
     <h1>Privacy Policy</h1>
-    <p class="updated">Last updated 2 December 2026</p>
+    <p class="updated">Last updated 3 December 2026</p>
 
     <p class="lead">
       This page explains what PRISM stores, why it stores it, and how to get it removed.
@@ -40,8 +40,9 @@
 
     <div class="callout">
       <strong>The short version:</strong> we store server settings, account names and the text
-      of messages that triggered a moderation action. We do not download images or files, and we
-      never sell data.
+      of messages that triggered a moderation action. If a server turns ModMail on, we also keep
+      the messages you send PRISM directly so staff can reply. We do not download images or files,
+      and we never sell data.
     </div>
 
     <h2>1. What we store</h2>
@@ -56,18 +57,35 @@
       <li><strong>Case records</strong> — who was warned, timed out, kicked or banned, when, by which rule, and for how long.</li>
       <li><strong>Levels</strong> — a message count and points total per member, if the server turns activity tracking on.</li>
       <li><strong>Sign-in details</strong> — your Discord user ID, your username and the list of servers you can manage.</li>
+      <li>
+        <strong>ModMail content</strong> — if a server turns ModMail on, the messages you send PRISM
+        in a direct message, and the replies staff send back, so the conversation has a history.
+        Closed conversations are saved as an HTML file in the server's own log channel.
+      </li>
     </ul>
 
-    <h2>2. What we do not store</h2>
+    <h2>2. Direct messages and ModMail</h2>
+    <p>
+      PRISM does not read your private conversations with other people. It only receives messages
+      sent <em>to the bot itself</em>. Those messages are used to carry a ModMail conversation for a
+      server you are a member of, and nothing else.
+    </p>
+    <ul>
+      <li>A server must switch ModMail on. If it is off, a message to PRISM goes nowhere.</li>
+      <li>The conversation is visible to that server's staff, and to nobody else.</li>
+      <li>You can end a conversation at any time by asking staff to close it, or by blocking the bot.</li>
+      <li>A closed conversation leaves a transcript in the server's log channel. Ask that server's staff to delete it.</li>
+    </ul>
+
+    <h2>3. What we do not store</h2>
     <ul>
       <li>We do not download, copy or keep images, video, files or voice audio.</li>
-      <li>We do not read direct messages. PRISM only works in servers it has been added to.</li>
       <li>We do not store your Discord password or your Discord token.</li>
       <li>We do not store payment card details. Payments are handled by the payment provider.</li>
       <li>We do not sell or rent data to anyone.</li>
     </ul>
 
-    <h2>3. Why we store it</h2>
+    <h2>4. Why we store it</h2>
     <p>Each item has one job:</p>
     <ul>
       <li>settings make the bot behave the way your staff asked;</li>
@@ -77,15 +95,16 @@
     </ul>
     <p>We do not use any of it for advertising, and we do not build profiles of members.</p>
 
-    <h2>4. How long we keep it</h2>
+    <h2>5. How long we keep it</h2>
     <ul>
       <li>Case records are kept until a server manager deletes them, or until the server removes PRISM.</li>
       <li>Levels are kept while the server uses activity tracking.</li>
       <li>Sign-in sessions expire after 7 days, or as soon as you sign out.</li>
-      <li>When PRISM is removed from a server, that server's settings and records are deleted.</li>
+      <li>ModMail transcripts stay in the server's log channel until that server's staff delete them.</li>
+      <li>When PRISM is removed from a server, that server's settings, cases and conversation records are deleted.</li>
     </ul>
 
-    <h2>5. Who can see it</h2>
+    <h2>6. Who can see it</h2>
     <p>
       Only people with permission can see a server's data: that server's managers through the
       dashboard, and the PRISM operator for maintenance and abuse handling. We do not share data
@@ -97,7 +116,7 @@
       <li>to the hosting provider that runs the service, which processes data on our instructions.</li>
     </ul>
 
-    <h2>6. Security</h2>
+    <h2>7. Security</h2>
     <p>
       Sign-in is checked twice: Discord confirms who you are, then our server checks what you are
       allowed to manage. Every settings change needs a private token tied to your session, so
@@ -106,7 +125,7 @@
     </p>
     <p>No system is perfectly secure. If we ever have a breach that affects your data, we will tell affected servers.</p>
 
-    <h2>7. Your choices</h2>
+    <h2>8. Your choices</h2>
     <ul>
       <li><strong>See your data.</strong> Server managers can view settings and case records in the dashboard.</li>
       <li><strong>Delete your data.</strong> Delete individual cases in the dashboard, or remove PRISM from the server to delete that server's data.</li>
@@ -114,21 +133,22 @@
       <li><strong>Turn parts off.</strong> Any module can be switched off per server at any time.</li>
     </ul>
 
-    <h2>8. Children</h2>
+    <h2>9. Children</h2>
     <p>
       PRISM is not for anyone under 13, or under the minimum age for Discord where they live.
       We do not knowingly keep data from children.
     </p>
 
-    <h2>9. Changes to this policy</h2>
+    <h2>10. Changes to this policy</h2>
     <p>
       If this policy changes, the date at the top of this page changes with it. Significant
       changes will be announced in the support server.
     </p>
 
-    <h2>10. Contact</h2>
+    <h2>11. Contact</h2>
     <p>
-      Privacy questions or deletion requests:
+      Privacy questions or deletion requests: email
+      <a href="mailto:sxxiii.editz@gmail.com">sxxiii.editz@gmail.com</a>, or ask in
       <a href="https://discord.gg/wRyCRF75At" target="_blank" rel="noopener noreferrer">discord.gg/wRyCRF75At</a>.
     </p>
   </main>

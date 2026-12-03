@@ -18,6 +18,10 @@ import {
 import { sendVerifyPanel } from '../services/verification.js';
 import { scanName } from '../detection/username.js';
 import { error, log, warn } from '../util/log.js';
+import { applyForm as applyAutomationForm } from '../automation/config.js';
+import { pollGuildFeed, publishPost } from '../services/websiteFeed.js';
+import { MessageError, sendToChannel } from '../services/messages.js';
+import * as featureView from './renderFeatures.js';
 
 const SESSION_MS = 7 * 86_400_000;
 const SESSION_REFRESH_MS = 86_400_000;
@@ -96,6 +100,21 @@ function roleItems(guild) {
     .map((role) => ({ id: role.id, name: role.name }));
 }
 
+function voiceItems(guild) {
+  return [...guild.channels.cache.values()]
+    .filter((channel) => channel.type === ChannelType.GuildVoice)
+    .sort((a, b) => a.rawPosition - b.rawPosition)
+    .map((channel) => ({ id: channel.id, name: channel.name }));
+}
+
+/** The address a site should call. Prefers the configured public base URL. */
+function publicBaseUrl(req) {
+  const base = env.dashboardBaseUrl?.startsWith('http')
+    ? env.dashboardBaseUrl.replace(/\/$/, '')
+    : `${req.protocol}://${req.get('host')}`;
+  return base;
+}
+
 const weekAgo = () => Date.now() - 7 * 86_400_000;
 
 // ------------------------------------------------------------------ server
@@ -109,6 +128,10 @@ export function startDashboard(client) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
+
+  // The integration endpoint accepts JSON and sits before the form/CSRF layer,
+  // because it is authenticated by a per-guild bearer token instead of a session.
+  app.use('/api/integrations', express.json({ limit: '32kb' }));
   app.use(express.urlencoded({ extended: false, limit: '64kb' }));
 
   const secureCookies = env.dashboardBaseUrl.startsWith('https://');
@@ -200,6 +223,18 @@ export function startDashboard(client) {
   // ---- CSRF for mutations
   app.use((req, res, next) => {
     if (req.method !== 'POST') return next();
+    // The integration endpoint authenticates with a bearer token, not a cookie,
+    // so it cannot be forged from a browser and needs no CSRF value.
+    if (req.path.startsWith('/api/integrations/')) return next();
+    // JSON endpoints carry the token in a header, where a cross-site form cannot
+    // put it. A missing or stale token is a JSON error, not an HTML page.
+    if (req.path.startsWith('/api/')) {
+      if (!req.session) return res.status(401).json({ error: 'sign in required' });
+      if (!safeEqual(req.get('x-csrf-token') ?? '', req.session.csrf)) {
+        return res.status(403).json({ error: 'missing or expired form token' });
+      }
+      return next();
+    }
     if (!req.session) return res.status(401).send(render(view.errorPage('Sign in required', 'Your session expired.'), req));
     if (!safeEqual(req.body?._csrf, req.session.csrf)) {
       return res.status(403).send(render(view.errorPage('Request blocked', 'That form expired. Reload the page and try again.'), req));
@@ -259,6 +294,148 @@ export function startDashboard(client) {
 
   // ---- routes
   app.get('/healthz', (_req, res) => res.json({ ok: true, guilds: client.guilds.cache.size }));
+
+  // ================================================================ JSON API
+  //
+  // Small, explicit endpoints for the dashboard's own JavaScript and for a site
+  // that wants to push posts. Every one is authenticated: either a signed-in
+  // session with Manage Server, or the guild's bearer token.
+
+  const requireApiSession = (req, res, next) => {
+    if (!req.session) return res.status(401).json({ error: 'sign in required' });
+    next();
+  };
+
+  const requireApiGuild = async (req, res, next) => {
+    const guildId = req.params.guildId;
+    if (!/^\d{17,20}$/.test(guildId)) return res.status(400).json({ error: 'invalid guild id' });
+
+    if (!req.session.guilds.some((guild) => guild.id === guildId)) {
+      return res.status(403).json({ error: 'you cannot manage that server' });
+    }
+
+    const guild = client.guilds.cache.get(guildId) ?? (await client.guilds.fetch(guildId).catch(() => null));
+    if (!guild) return res.status(404).json({ error: 'PRISM is not in that server' });
+
+    req.guild = guild;
+    req.config = client.store.getGuild(guildId);
+    req.license = licenseState(req.config);
+    next();
+  };
+
+  const requireApiLicense = (req, res, next) => {
+    if (!req.license.active) return res.status(403).json({ error: 'this server is not activated' });
+    next();
+  };
+
+  // Config mirror. Read returns the safe subset; write accepts only switches and
+  // simple values, never licence fields.
+  app.get('/api/guilds/:guildId/config', requireApiSession, requireApiGuild, (req, res) => {
+    res.json({
+      guild: { id: req.guild.id, name: req.guild.name },
+      license: req.license,
+      modules: req.config.modules,
+      automations: req.config.automations,
+      modmail: {
+        enabled: req.config.modmail.enabled,
+        inboxChannelId: req.config.modmail.inboxChannelId,
+        logChannelId: req.config.modmail.logChannelId,
+        staffRoleId: req.config.modmail.staffRoleId,
+        anonymous: req.config.modmail.anonymous,
+        openThreads: req.config.modmail.openThreads ?? 0,
+        snippets: (req.config.modmail.snippets ?? []).map((snippet) => snippet.name),
+      },
+      websiteFeed: {
+        enabled: req.config.websiteFeed?.enabled ?? false,
+        url: req.config.websiteFeed?.url ?? '',
+        channelId: req.config.websiteFeed?.channelId ?? null,
+        lastCheckedAt: req.config.websiteFeed?.lastCheckedAt ?? null,
+        lastError: req.config.websiteFeed?.lastError ?? null,
+      },
+    });
+  });
+
+  app.put('/api/guilds/:guildId/config', requireApiSession, requireApiGuild, requireApiLicense, (req, res) => {
+    const body = req.body ?? {};
+
+    if (body.modules && typeof body.modules === 'object') {
+      for (const key of ['shield', 'onboarding', 'pulse', 'desk', 'spark', 'modmail']) {
+        if (key in body.modules) req.config.modules[key] = Boolean(body.modules[key]);
+      }
+    }
+
+    if (body.automations && typeof body.automations === 'object') {
+      for (const [group, value] of Object.entries(body.automations)) {
+        if (!req.config.automations[group] || typeof value !== 'object' || value === null) continue;
+        if ('enabled' in value) req.config.automations[group].enabled = Boolean(value.enabled);
+      }
+    }
+
+    if (body.websiteFeed && typeof body.websiteFeed === 'object') {
+      if ('enabled' in body.websiteFeed) req.config.websiteFeed.enabled = Boolean(body.websiteFeed.enabled);
+      if (typeof body.websiteFeed.url === 'string') req.config.websiteFeed.url = body.websiteFeed.url.slice(0, 500);
+      if (typeof body.websiteFeed.channelId === 'string' && req.guild.channels.cache.has(body.websiteFeed.channelId)) {
+        req.config.websiteFeed.channelId = body.websiteFeed.channelId;
+      }
+    }
+
+    client.store.touchGuild(req.guild.id);
+    res.json({ ok: true, modules: req.config.modules, automations: req.config.automations });
+  });
+
+  // Send a message from the dashboard's own JavaScript.
+  app.post('/api/guilds/:guildId/send-message', requireApiSession, requireApiGuild, requireApiLicense, async (req, res) => {
+    const body = req.body ?? {};
+    try {
+      const { message, channel } = await sendToChannel(req.guild, body.channelId, {
+        content: body.content,
+        title: body.title,
+        description: body.description,
+        color: body.color,
+      });
+      client.store.addAudit({
+        guildId: req.guild.id,
+        actorId: req.session.userId,
+        actorTag: req.session.username,
+        action: 'send-message',
+        detail: `#${channel.name} · ${message.id}`,
+      });
+      res.json({ ok: true, messageId: message.id, channelId: channel.id });
+    } catch (err) {
+      const status = err instanceof MessageError ? 400 : 500;
+      if (status === 500) error('send-message failed', err);
+      res.status(status).json({ error: err.message });
+    }
+  });
+
+  // Website post webhook. Auth is the guild's own token, compared in constant
+  // time, so one server's token cannot act on another server.
+  app.post('/api/integrations/website-post', async (req, res) => {
+    const body = req.body ?? {};
+    const guildId = String(body.guildId ?? '').trim();
+    const token = String(req.get('authorization') ?? '').replace(/^Bearer\s+/i, '').trim();
+    if (!/^\d{17,20}$/.test(guildId)) return res.status(400).json({ error: 'guildId is required' });
+    if (!token) return res.status(401).json({ error: 'missing token' });
+
+    const guild = client.guilds.cache.get(guildId) ?? (await client.guilds.fetch(guildId).catch(() => null));
+    if (!guild) return res.status(404).json({ error: 'PRISM is not in that server' });
+
+    const config = client.store.getGuild(guildId);
+    if (!licenseState(config).active) return res.status(403).json({ error: 'server is not activated' });
+    if (!config.websiteFeed?.token) return res.status(403).json({ error: 'website sync is not set up' });
+    if (!safeEqual(token, config.websiteFeed.token)) return res.status(401).json({ error: 'bad token' });
+
+    const action = body.action === 'Updated' ? 'Updated' : 'Published';
+
+    try {
+      const result = await publishPost(client, guild, config, { ...body, channelId: body.channelId ?? config.websiteFeed.channelId }, { action });
+      res.json({ ok: true, action, messageId: result.messageId, edited: result.updated });
+    } catch (err) {
+      const status = err instanceof MessageError ? 400 : 500;
+      if (status === 500) error('website-post failed', err);
+      res.status(status).json({ error: err.message });
+    }
+  });
 
   app.get('/', (req, res) => {
     if (req.session) return res.redirect('/guilds');
@@ -324,6 +501,9 @@ export function startDashboard(client) {
     logout(req, res);
   });
 
+  const INVITE_BASE =
+    'https://discord.com/api/oauth2/authorize?client_id=1577699284395229266&permissions=1099511720982&scope=bot%20applications.commands';
+
   app.get('/guilds', requireSession, (req, res) => {
     res.send(render(
       view.guildPickerPage({
@@ -333,6 +513,7 @@ export function startDashboard(client) {
         licenses: Object.fromEntries(
           req.session.guilds.map((guild) => [guild.id, licenseState(client.store.getGuild(guild.id))]),
         ),
+        inviteBase: INVITE_BASE,
         flash: flashOf(req),
       }), req),
     );
@@ -403,6 +584,7 @@ export function startDashboard(client) {
       desk: bool(body, 'moduleDesk'),
       stream: false,
       spark: bool(body, 'moduleSpark'),
+      modmail: bool(body, 'moduleModmail'),
     };
     client.store.touchGuild(req.guild.id);
     res.redirect(`/g/${req.guild.id}/modules?ok=${encodeURIComponent('Modules saved.')}`);
@@ -610,6 +792,194 @@ export function startDashboard(client) {
     config.logs.memberLeave = bool(req.body, 'logMemberLeave');
     client.store.touchGuild(req.guild.id);
     res.redirect(`/g/${req.guild.id}/logs?ok=${encodeURIComponent('Log settings saved.')}`);
+  });
+
+  // ------------------------------------------------------- automations
+  app.get('/g/:id/automations', requireSession, requireGuild, requireLicense, (req, res) => {
+    res.send(render(
+      featureView.automationsPage({
+        user: req.session,
+        guild: req.guild,
+        config: req.config,
+        channels: channelItems(req.guild),
+        voiceChannels: voiceItems(req.guild),
+        flash: flashOf(req),
+      }), req),
+    );
+  });
+
+  app.post('/g/:id/automations', requireSession, requireGuild, requireLicense, (req, res) => {
+    applyAutomationForm(req.config, req.body, req.guild);
+    client.store.touchGuild(req.guild.id);
+    res.redirect(`/g/${req.guild.id}/automations?ok=${encodeURIComponent('Automations saved.')}`);
+  });
+
+  // ------------------------------------------------------------ modmail
+  app.get('/g/:id/modmail', requireSession, requireGuild, requireLicense, (req, res) => {
+    res.send(render(
+      featureView.modmailPage({
+        user: req.session,
+        guild: req.guild,
+        config: req.config,
+        channels: channelItems(req.guild),
+        roles: roleItems(req.guild),
+        threads: client.store.listModmailThreads(req.guild.id, { limit: 25 }),
+        flash: flashOf(req),
+      }), req),
+    );
+  });
+
+  app.post('/g/:id/modmail', requireSession, requireGuild, requireLicense, (req, res) => {
+    const config = req.config;
+    const body = req.body;
+
+    config.modmail.enabled = bool(body, 'modmailEnabled');
+    config.modmail.anonymous = bool(body, 'modmailAnonymous');
+    config.modmail.inboxChannelId = req.guild.channels.cache.has(str(body, 'inboxChannelId'))
+      ? str(body, 'inboxChannelId')
+      : null;
+    config.modmail.logChannelId = req.guild.channels.cache.has(str(body, 'logChannelId'))
+      ? str(body, 'logChannelId')
+      : null;
+    config.modmail.staffRoleId = req.guild.roles.cache.has(str(body, 'staffRoleId'))
+      ? str(body, 'staffRoleId')
+      : null;
+    config.modmail.greeting = str(body, 'greeting').slice(0, 1500) || config.modmail.greeting;
+    config.modmail.closeMessage = str(body, 'closeMessage').slice(0, 1500) || config.modmail.closeMessage;
+
+    // Enabling without an inbox would look on but do nothing; refuse instead.
+    if (config.modmail.enabled && !config.modmail.inboxChannelId) {
+      config.modmail.enabled = false;
+      client.store.touchGuild(req.guild.id);
+      return res.redirect(
+        `/g/${req.guild.id}/modmail?err=${encodeURIComponent('Pick an inbox channel before turning ModMail on.')}`,
+      );
+    }
+
+    if (config.modmail.enabled) config.modules.modmail = true;
+    client.store.touchGuild(req.guild.id);
+    res.redirect(`/g/${req.guild.id}/modmail?ok=${encodeURIComponent('ModMail settings saved.')}`);
+  });
+
+  app.post('/g/:id/modmail/snippets', requireSession, requireGuild, requireLicense, (req, res) => {
+    const name = str(req.body, 'name').slice(0, 32);
+    const body = str(req.body, 'body').slice(0, 1500);
+    const snippets = req.config.modmail.snippets ?? (req.config.modmail.snippets = []);
+
+    if (!name || !body) {
+      return res.redirect(`/g/${req.guild.id}/modmail?err=${encodeURIComponent('A snippet needs a name and a reply.')}`);
+    }
+    if (snippets.length >= 50 && !snippets.some((entry) => entry.name.toLowerCase() === name.toLowerCase())) {
+      return res.redirect(`/g/${req.guild.id}/modmail?err=${encodeURIComponent('50 snippets is the limit.')}`);
+    }
+
+    req.config.modmail.snippets = snippets.filter((entry) => entry.name.toLowerCase() !== name.toLowerCase());
+    req.config.modmail.snippets.push({ name, body });
+    client.store.touchGuild(req.guild.id);
+    res.redirect(`/g/${req.guild.id}/modmail?ok=${encodeURIComponent(`Saved snippet ${name}.`)}`);
+  });
+
+  app.post('/g/:id/modmail/snippets/delete', requireSession, requireGuild, requireLicense, (req, res) => {
+    const name = str(req.body, 'name').toLowerCase();
+    req.config.modmail.snippets = (req.config.modmail.snippets ?? []).filter(
+      (entry) => entry.name.toLowerCase() !== name,
+    );
+    client.store.touchGuild(req.guild.id);
+    res.redirect(`/g/${req.guild.id}/modmail?ok=${encodeURIComponent('Snippet removed.')}`);
+  });
+
+  // ------------------------------------------------------- website posts
+  app.get('/g/:id/website', requireSession, requireGuild, requireLicense, (req, res) => {
+    res.send(render(
+      featureView.websitePage({
+        user: req.session,
+        guild: req.guild,
+        config: req.config,
+        channels: channelItems(req.guild),
+        posts: client.store.listWebsitePosts(req.guild.id, 25),
+        flash: flashOf(req),
+        siteBase: publicBaseUrl(req),
+      }), req),
+    );
+  });
+
+  app.post('/g/:id/website', requireSession, requireGuild, requireLicense, async (req, res) => {
+    const feed = req.config.websiteFeed;
+    const body = req.body;
+
+    feed.enabled = bool(body, 'websiteEnabled');
+    feed.url = str(body, 'url').slice(0, 500);
+    feed.channelId = req.guild.channels.cache.has(str(body, 'channelId')) ? str(body, 'channelId') : null;
+    const token = str(body, 'token');
+    if (token) feed.token = token.slice(0, 200);
+
+    if (feed.enabled && (!feed.url || !feed.channelId)) {
+      feed.enabled = false;
+      client.store.touchGuild(req.guild.id);
+      return res.redirect(
+        `/g/${req.guild.id}/website?err=${encodeURIComponent('A feed needs an address and a channel.')}`,
+      );
+    }
+
+    client.store.touchGuild(req.guild.id);
+
+    // A save is also a "check now", so a manager can see it working immediately.
+    if (feed.enabled) {
+      const result = await pollGuildFeed(client, req.guild, req.config).catch((err) => ({
+        error: err.message,
+      }));
+      if (result?.error) {
+        return res.redirect(`/g/${req.guild.id}/website?err=${encodeURIComponent(result.error)}`);
+      }
+      const posted = result?.posted ?? 0;
+      return res.redirect(
+        `/g/${req.guild.id}/website?ok=${encodeURIComponent(
+          posted ? `Saved. Posted ${posted} new item(s).` : 'Saved. No new items in the feed.',
+        )}`,
+      );
+    }
+
+    res.redirect(`/g/${req.guild.id}/website?ok=${encodeURIComponent('Website sync saved.')}`);
+  });
+
+  // ------------------------------------------------------- send message
+  app.get('/g/:id/send', requireSession, requireGuild, requireLicense, (req, res) => {
+    res.send(render(
+      featureView.sendPage({
+        user: req.session,
+        guild: req.guild,
+        config: req.config,
+        channels: channelItems(req.guild),
+        flash: flashOf(req),
+      }), req),
+    );
+  });
+
+  app.post('/g/:id/send', requireSession, requireGuild, requireLicense, async (req, res) => {
+    const channelId = str(req.body, 'channelId');
+
+    if (!req.guild.channels.cache.has(channelId)) {
+      return res.redirect(`/g/${req.guild.id}/send?err=${encodeURIComponent('Pick a channel first.')}`);
+    }
+
+    try {
+      const { channel } = await sendToChannel(req.guild, channelId, {
+        content: str(req.body, 'content'),
+        title: str(req.body, 'title'),
+        description: str(req.body, 'description'),
+        color: str(req.body, 'color'),
+      });
+      client.store.addAudit({
+        guildId: req.guild.id,
+        actorId: req.session.userId,
+        actorTag: req.session.username,
+        action: 'send-message',
+        detail: `#${channel.name} · ${channel.id}`,
+      });
+      res.redirect(`/g/${req.guild.id}/send?ok=${encodeURIComponent(`Sent to #${channel.name}.`)}`);
+    } catch (err) {
+      res.redirect(`/g/${req.guild.id}/send?err=${encodeURIComponent(err.message)}`);
+    }
   });
 
   // Cases are the server's own records, not a feature surface, and the privacy

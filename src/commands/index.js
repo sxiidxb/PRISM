@@ -10,14 +10,21 @@ import { communityCommands } from './community.js';
 import { ownerCommands } from './owner.js';
 import { moderationCommands } from './moderation.js';
 import { engagementCommands } from './engagement.js';
+import { coreCommands } from './core.js';
+import { messageCommands } from './say.js';
+import { modmailCommands } from './modmail.js';
 
 export const commands = [
+  // Core first: /prism, /prism-cmds and /prism-help lead the list.
+  ...coreCommands,
   setup,
   config,
   caseCommand,
   report,
   scan,
   stats,
+  ...messageCommands,
+  ...modmailCommands,
   ...utilityCommands,
   ...modCommands,
   ...communityCommands,
