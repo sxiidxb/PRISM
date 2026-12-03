@@ -1,4 +1,7 @@
 import {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
   EmbedBuilder,
   InteractionContextType,
   MessageFlags,
@@ -6,6 +9,7 @@ import {
 } from 'discord.js';
 import { accountAgeDays, discordTimestamp, truncate } from '../util/format.js';
 import { env } from '../config.js';
+import { licenseState } from '../licensing.js';
 
 const COLORS = { prism: 0x22c55e, info: 0x5865f2 };
 
@@ -123,10 +127,36 @@ const help = {
     .setName('help')
     .setDescription('What PRISM can do and how to open the dashboard')
     .setContexts(InteractionContextType.Guild),
-  async execute(interaction) {
+  async execute(interaction, client) {
+    const guildId = interaction.guildId;
     const dashboard = env.clientSecret
-      ? `${env.dashboardBaseUrl}/guilds`
-      : 'Dashboard disabled — set DISCORD_CLIENT_SECRET to enable it.';
+      ? `${env.dashboardBaseUrl}/g/${guildId}/activation`
+      : 'Dashboard is disabled. Ask the owner in the support server.';
+
+    // An inactive server gets directions, not a feature list. This keeps the
+    // bot from being used to browse what it does before the owner approves it.
+    const config = guildId ? client?.store?.getGuild(guildId) : null;
+    if (config && !licenseState(config).active) {
+      const row = new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+          .setStyle(ButtonStyle.Link)
+          .setURL(`${env.dashboardBaseUrl}/g/${guildId}/activation`)
+          .setLabel('Request activation'),
+      );
+      await interaction.reply({
+        embeds: [
+          new EmbedBuilder()
+            .setColor(0xffb86b)
+            .setTitle('PRISM is waiting for the owner')
+            .setDescription(
+              'This server has not been switched on yet. Send an activation request from the dashboard and the owner will review it.',
+            ),
+        ],
+        components: [row],
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
 
     const embed = new EmbedBuilder()
       .setColor(COLORS.prism)

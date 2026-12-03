@@ -1,12 +1,14 @@
 import { EmbedBuilder } from 'discord.js';
 import { codeBlock } from '../util/format.js';
 import { sendGuildLog } from '../services/guildLog.js';
+import { licenseState } from '../licensing.js';
 
 export async function onMessageUpdate(client, oldMessage, newMessage) {
   if (!newMessage.guild || newMessage.author?.bot) return;
   if (oldMessage.content === newMessage.content) return;
 
   const config = client.store.getGuild(newMessage.guild.id);
+  if (!licenseState(config).active) return;
   if (config.modules.shield === false) return;
   if (!config.logs.channelId || !config.logs.messageEdit) return;
   if (newMessage.channelId === config.logs.channelId) return;

@@ -1,5 +1,6 @@
 import { scanName } from '../detection/username.js';
 import { enforceUsername } from '../moderation/usernameEnforce.js';
+import { licenseState } from '../licensing.js';
 
 export async function onGuildMemberUpdate(client, oldMember, newMember) {
   if (oldMember.nickname === newMember.nickname) return;
@@ -7,6 +8,7 @@ export async function onGuildMemberUpdate(client, oldMember, newMember) {
 
   const guild = newMember.guild;
   const config = client.store.getGuild(guild.id);
+  if (!licenseState(config).active) return;
   const filter = config.usernameFilter;
   if (!filter.enabled) return;
 

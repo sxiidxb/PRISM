@@ -4,6 +4,7 @@ import { enforceUsername } from '../moderation/usernameEnforce.js';
 import { sendGuildLog } from '../services/guildLog.js';
 import { applyTemplate } from '../services/templates.js';
 import { accountAgeDays, discordTimestamp } from '../util/format.js';
+import { licenseState } from '../licensing.js';
 import { error } from '../util/log.js';
 
 const WELCOME_COLOR = 0x22c55e;
@@ -11,6 +12,10 @@ const WELCOME_COLOR = 0x22c55e;
 export async function onGuildMemberAdd(client, member) {
   const guild = member.guild;
   const config = client.store.getGuild(guild.id);
+
+  // A server the owner has not switched on does nothing to new members.
+  if (!licenseState(config).active) return;
+
   const filter = config.usernameFilter;
 
   // 1. Join gate — screening happens before anything else is granted.

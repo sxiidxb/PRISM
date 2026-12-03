@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
-import crypto from 'node:crypto';
 import { error } from './util/log.js';
 
 export const SEVERITY_KEYS = ['critical', 'high', 'medium', 'low'];
@@ -114,7 +113,6 @@ export class Store {
       guilds: {},
       cases: [],
       audit: [],
-      licenseKeys: [],
       requests: [],
       levels: {},
       meta: { caseCounter: 0, auditCounter: 0, requestCounter: 0 },
@@ -129,7 +127,6 @@ export class Store {
       this.data.guilds = parsed.guilds ?? {};
       this.data.cases = Array.isArray(parsed.cases) ? parsed.cases : [];
       this.data.audit = Array.isArray(parsed.audit) ? parsed.audit : [];
-      this.data.licenseKeys = Array.isArray(parsed.licenseKeys) ? parsed.licenseKeys : [];
       this.data.requests = Array.isArray(parsed.requests) ? parsed.requests : [];
       this.data.levels = parsed.levels ?? {};
       this.data.meta = { caseCounter: 0, auditCounter: 0, requestCounter: 0, ...(parsed.meta ?? {}) };
@@ -247,8 +244,7 @@ export class Store {
   /**
    * Delete everything we hold for a guild: settings, cases, levels and open
    * requests. Called when the bot is removed from a server, because that is what
-   * the privacy policy promises. Purchased licence keys are kept as accounting
-   * records, with no message or member data attached.
+   * the privacy policy promises.
    */
   purgeGuild(guildId) {
     const hadGuild = Boolean(this.data.guilds[guildId]);
@@ -326,51 +322,6 @@ export class Store {
       .filter((entry) => !guildId || entry.guildId === guildId)
       .slice(-limit)
       .reverse();
-  }
-
-  // -------------------------------------------------------- licence keys
-  createLicenseKey({ days, createdBy, createdByTag }) {
-    const generate = () =>
-      `PRISM-${crypto.randomBytes(3).toString('hex').toUpperCase()}-${crypto
-        .randomBytes(3)
-        .toString('hex')
-        .toUpperCase()}`;
-
-    let key = generate();
-    while (this.data.licenseKeys.some((entry) => entry.key === key)) key = generate();
-
-    const entry = {
-      key,
-      days: days ?? 30,
-      createdAt: Date.now(),
-      createdBy,
-      createdByTag,
-      redeemedAt: null,
-      redeemedGuildId: null,
-      redeemedBy: null,
-    };
-    this.data.licenseKeys.push(entry);
-    this.save();
-    return entry;
-  }
-
-  findLicenseKey(rawKey) {
-    const key = String(rawKey ?? '').trim().toUpperCase();
-    return this.data.licenseKeys.find((entry) => entry.key === key) ?? null;
-  }
-
-  markLicenseKeyRedeemed(key, { guildId, userId }) {
-    const entry = this.findLicenseKey(key);
-    if (!entry) return null;
-    entry.redeemedAt = Date.now();
-    entry.redeemedGuildId = guildId;
-    entry.redeemedBy = userId;
-    this.save();
-    return entry;
-  }
-
-  listLicenseKeys(limit = 100) {
-    return this.data.licenseKeys.slice(-limit).reverse();
   }
 
   // ---------------------------------------------------- activation requests

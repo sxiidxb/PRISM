@@ -1,12 +1,10 @@
 /**
  * Server activation.
  *
- * A guild is usable when `license.status === 'active'` and the licence has not
- * expired. Nothing here trusts a browser value: the dashboard and the bot call
- * these helpers with a guild config they resolved themselves.
+ * Activation is deliberately one-sided: a server manager can only *ask*, and
+ * the PRISM owner grants it. Nothing here trusts a browser value: the dashboard
+ * and the bot call these helpers with a guild config they resolved themselves.
  */
-
-export const LICENSE_PRESETS = { trial: 7, month: 30, year: 365 };
 
 export function licenseState(config, now = Date.now()) {
   const license = config?.license ?? {};
@@ -21,6 +19,15 @@ export function licenseState(config, now = Date.now()) {
 
 export function isLicensed(config) {
   return licenseState(config).active;
+}
+
+/**
+ * Single check used by every event handler. A server the owner has not switched
+ * on is completely inert: no scanning, no XP, no welcome, no logs, no storage.
+ */
+export function isGuildActive(store, guildId) {
+  if (!guildId) return false;
+  return licenseState(store.getGuild(guildId)).active;
 }
 
 export function activateGuild(store, guildId, { actorId, actorTag = null, source = 'manual', days = 30, note = null }) {
@@ -75,31 +82,10 @@ export function extendGuild(store, guildId, days, { actorId, actorTag = null }) 
   return config.license;
 }
 
-export function redeemKey(store, guildId, rawKey, { actorId, actorTag = null }) {
-  const entry = store.findLicenseKey(rawKey);
-  if (!entry) return { ok: false, message: 'That licence key does not exist.' };
-  if (entry.redeemedAt) return { ok: false, message: 'That licence key has already been used.' };
-
-  store.markLicenseKeyRedeemed(entry.key, { guildId, userId: actorId });
-  const result = activateGuild(store, guildId, {
-    actorId,
-    actorTag,
-    source: 'license-key',
-    days: entry.days,
-    note: `key ${entry.key}`,
-  });
-
-  store.addAudit({
-    guildId,
-    actorId,
-    actorTag,
-    action: 'redeem-key',
-    detail: `${entry.key} · ${entry.days} days`,
-  });
-
-  return { ok: true, message: `Activated for ${entry.days} days.`, license: result.license };
-}
-
+/**
+ * A manager asks for the server to be switched on. Only the owner can resolve
+ * this; there is no path from here to an active licence.
+ */
 export function requestActivation(store, guildId, { userId, userTag, note = '' }) {
   const entry = store.addRequest({ guildId, userId, userTag, note });
   store.addAudit({
@@ -110,6 +96,10 @@ export function requestActivation(store, guildId, { userId, userTag, note = '' }
     detail: note || 'no note',
   });
   return entry;
+}
+
+export function pendingRequestFor(store, guildId) {
+  return store.listRequests({ status: 'pending', limit: 500 }).find((entry) => entry.guildId === guildId) ?? null;
 }
 
 /** Owner lock: the only Discord ID allowed into /admin and owner commands. */

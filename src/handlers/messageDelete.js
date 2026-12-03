@@ -1,11 +1,13 @@
 import { EmbedBuilder } from 'discord.js';
 import { codeBlock, truncate } from '../util/format.js';
 import { sendGuildLog } from '../services/guildLog.js';
+import { licenseState } from '../licensing.js';
 
 export async function onMessageDelete(client, message) {
   if (!message.guild || message.author?.bot) return;
 
   const config = client.store.getGuild(message.guild.id);
+  if (!licenseState(config).active) return;
   if (config.modules.shield === false) return;
   if (!config.logs.channelId || !config.logs.messageDelete) return;
   if (message.channelId === config.logs.channelId) return;

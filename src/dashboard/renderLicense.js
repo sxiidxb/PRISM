@@ -9,11 +9,49 @@ export function licensePill(license) {
   return '<span class="pill">Inactive</span>';
 }
 
-export function activationPage({ user, guild, config, license, flash, audit = [], pendingRequest = null }) {
+/**
+ * Shown instead of a feature page while a server is switched off. It explains
+ * the state, says who can change it, and offers the one action a manager has:
+ * ask the owner.
+ */
+export function lockedPage({ user, guild, license, pendingRequest, isOwnerView }) {
+  const expired = license.status === 'expired';
+
+  return shell({
+    title: 'Not activated',
+    user,
+    body: `
+${nav(guild.id, 'activation', { locked: !isOwnerView })}
+<h1>${esc(guild.name)} is switched off</h1>
+<p class="sub">${expired ? 'The activation for this server has run out.' : 'The PRISM owner has not activated this server yet.'}</p>
+<div class="banner info">
+  <strong>What this means.</strong> PRISM is in your server, but it is holding back every feature
+  until the owner switches this server on. Nothing you change here would take effect.
+</div>
+${
+  isOwnerView
+    ? `<div class="banner ok"><strong>You are the owner.</strong> Open the <a href="/admin">owner panel</a> to activate this server.</div>`
+    : pendingRequest
+      ? `<div class="banner ok"><strong>Request sent.</strong> Request #${pendingRequest.id} is waiting for the owner. You do not need to send another one.</div>`
+      : `<section class="form">
+          <h2>Ask the owner to activate it</h2>
+          <p class="hint">Send one request. The owner reviews it and switches the server on from their panel.</p>
+          <form method="post" action="/g/${guild.id}/request">
+            <input type="hidden" name="_csrf" value="{{CSRF}}">
+            ${field('Note (optional)', '<textarea name="note" maxlength="400" placeholder="Who you are, and what the server is for."></textarea>')}
+            <button class="btn" type="submit">Request activation</button>
+          </form>
+        </section>`
+}
+<p class="muted">Support is in the <a href="https://discord.gg/wRyCRF75At" rel="noopener noreferrer" target="_blank">PRISM server</a>.</p>`,
+  });
+}
+
+export function activationPage({ user, guild, config, license, flash, audit = [], pendingRequest = null, isOwnerView = false }) {
   const statusText = license.active
-    ? `Active${license.expiresAt ? ` until ${day(license.expiresAt)}` : ' (lifetime)'}`
+    ? `Active${license.expiresAt ? ` until ${day(license.expiresAt)}` : ' (no end date)'}`
     : license.status === 'expired'
-      ? `Expired on ${day(license.expiresAt)}`
+      ? `Ran out on ${day(license.expiresAt)}`
       : 'Not activated';
 
   const rows = audit.length
@@ -27,58 +65,48 @@ export function activationPage({ user, guild, config, license, flash, audit = []
       </tr>`,
         )
         .join('')
-    : '<tr><td colspan="4" class="muted">No activation activity yet.</td></tr>';
+    : '<tr><td colspan="4" class="muted">No activity yet.</td></tr>';
 
   return shell({
     title: 'Activation',
     user,
     body: `
-${nav(guild.id, 'activation')}
+${nav(guild.id, 'activation', { locked: !license.active && !isOwnerView })}
 <h1>Activation</h1>
-<p class="sub">${esc(guild.name)} · licence status: <strong>${esc(statusText)}</strong></p>
+<p class="sub">${esc(guild.name)} · status: <strong>${esc(statusText)}</strong></p>
 ${flashHtml(flash)}
 <div class="banner ${license.active ? 'ok' : 'info'}">
   ${
     license.active
-      ? 'This server is activated. Modules and commands are unlocked.'
-      : 'This server is not activated. Safety automod keeps running, but commands and feature modules are locked until you activate it.'
+      ? 'This server is active. Commands and modules are unlocked.'
+      : 'This server is waiting for the owner. PRISM will not run commands or modules here until it is switched on.'
   }
 </div>
-<div class="grid">
-  <section class="form">
-    <h2>Redeem a licence key</h2>
-    <p class="hint">Keys are issued by the PRISM owner. One key activates one server.</p>
-    <form method="post" action="/g/${guild.id}/activate">
-      <input type="hidden" name="_csrf" value="{{CSRF}}">
-      ${field('Licence key', '<input type="text" name="key" placeholder="PRISM-XXXX-XXXX" autocomplete="off" required>')}
-      <button class="btn" type="submit">Activate with key</button>
-    </form>
-  </section>
-
-  <section class="form">
-    <h2>Request activation</h2>
-    <p class="hint">No key? Send a request and the owner can approve it from the admin panel.</p>
-    ${
-      pendingRequest
-        ? `<div class="banner info">Request #${pendingRequest.id} is pending since ${new Date(
-            pendingRequest.createdAt,
-          ).toISOString().slice(0, 10)}.</div>`
-        : `<form method="post" action="/g/${guild.id}/request">
+${
+  license.active
+    ? ''
+    : pendingRequest
+      ? `<div class="banner ok">Request #${pendingRequest.id} is waiting for the owner, sent ${new Date(
+          pendingRequest.createdAt,
+        ).toISOString().slice(0, 10)}. You do not need to send another one.</div>`
+      : `<section class="form">
+          <h2>Ask the owner to activate</h2>
+          <p class="hint">Activation is controlled by the PRISM owner. Send a request and they will review it.</p>
+          <form method="post" action="/g/${guild.id}/request">
             <input type="hidden" name="_csrf" value="{{CSRF}}">
-            ${field('Note (optional)', '<textarea name="note" maxlength="400" placeholder="Who are you, what is the server for?"></textarea>')}
-            <button class="btn secondary" type="submit">Send activation request</button>
-          </form>`
-    }
-  </section>
-</div>
+            ${field('Note (optional)', '<textarea name="note" maxlength="400" placeholder="Who you are, and what the server is for."></textarea>')}
+            <button class="btn" type="submit">Request activation</button>
+          </form>
+        </section>`
+}
 
 <section class="form" style="margin-top:18px">
-  <h2>Licence history</h2>
-  <p class="hint">Every activation, redemption and admin action for this server.</p>
-  <table><thead><tr><th>When (UTC)</th><th>Action</th><th>Actor</th><th>Detail</th></tr></thead><tbody>${rows}</tbody></table>
+  <h2>History</h2>
+  <p class="hint">Every activation, deactivation and request for this server.</p>
+  <div class="scroll"><table><thead><tr><th>When (UTC)</th><th>Action</th><th>By</th><th>Detail</th></tr></thead><tbody>${rows}</tbody></table></div>
 </section>
 
-<p class="muted" style="margin-top:8px">Need a key? Ask in the support server, or press “I want PRISM” on <a href="https://prismbot.cc.cd">prismbot.cc.cd</a>.</p>`,
+<p class="muted" style="margin-top:8px">Questions go to the <a href="https://discord.gg/wRyCRF75At" rel="noopener noreferrer" target="_blank">support server</a>.</p>`,
   });
 }
 
@@ -90,28 +118,27 @@ export function modulesPage({ user, guild, config, flash, license }) {
     body: `
 ${nav(guild.id, 'modules')}
 <h1>Modules</h1>
-<p class="sub">Turn whole spectra on or off. Disabled modules ignore their commands and events.</p>
+<p class="sub">Turn whole areas on or off. A module that is off ignores its commands and events.</p>
 ${flashHtml(flash)}
-${license.active ? '' : '<div class="banner info">This server is inactive — settings save, but modules stay locked until activation.</div>'}
 <form method="post" action="/g/${guild.id}/modules">
   <input type="hidden" name="_csrf" value="{{CSRF}}">
   <section class="form">
-    <h2>Spectrums</h2>
+    <h2>Modules</h2>
     <div class="checks">
-      ${check('moduleShield', 'Shield — automod, username shield, join gate, audit logs', on('shield'))}
+      ${check('moduleShield', 'Shield — message scanning, username checks, join gate, audit logs', on('shield'))}
       ${check('moduleOnboarding', 'Onboarding — welcome, auto-role, verification, role panels', on('onboarding'))}
-      ${check('modulePulse', 'Pulse — XP, levels, /rank, /leaderboard', on('pulse'))}
+      ${check('modulePulse', 'Pulse — activity points, /rank and /leaderboard', on('pulse'))}
       ${check('moduleDesk', 'Desk — ticket panel and private ticket channels', on('desk'))}
-      ${check('moduleSpark', 'Spark — polls, reminders, auto-responders', on('spark'))}
+      ${check('moduleSpark', 'Spark — polls, reminders and auto-responders', on('spark'))}
     </div>
-    <p class="hint">Stream (Twitch/YouTube alerts) is not available yet.</p>
+    <p class="hint">Stream alerts are not available yet.</p>
   </section>
   <div class="actions"><button class="btn" type="submit">Save modules</button></div>
 </form>`,
   });
 }
 
-export function adminPage({ user, guilds, requests, keys, audit, flash }) {
+export function adminPage({ user, guilds, requests, audit, flash }) {
   const requestRows = requests.length
     ? requests
         .map(
@@ -121,13 +148,13 @@ export function adminPage({ user, guilds, requests, keys, audit, flash }) {
         <td>${esc(request.userTag || request.userId)}</td>
         <td>${esc(request.note || '—')}</td>
         <td>${new Date(request.createdAt).toISOString().slice(0, 10)}</td>
-        <td>
-          <form method="post" action="/admin/request/${request.id}/approve" style="display:inline">
+        <td class="admin-actions">
+          <form method="post" action="/admin/request/${request.id}/approve">
             <input type="hidden" name="_csrf" value="{{CSRF}}">
             <input type="hidden" name="days" value="30">
             <button class="btn secondary" type="submit">Approve 30d</button>
           </form>
-          <form method="post" action="/admin/request/${request.id}/deny" style="display:inline">
+          <form method="post" action="/admin/request/${request.id}/deny">
             <input type="hidden" name="_csrf" value="{{CSRF}}">
             <button class="btn danger" type="submit">Deny</button>
           </form>
@@ -143,16 +170,16 @@ export function adminPage({ user, guilds, requests, keys, audit, flash }) {
       <td><strong>${esc(entry.name)}</strong><br><code>${esc(entry.id)}</code></td>
       <td>${entry.memberCount ?? '—'}</td>
       <td>${licensePill(entry.license)}</td>
-      <td>${entry.license?.expiresAt ? day(entry.license.expiresAt) : entry.license?.active ? 'lifetime' : '—'}</td>
+      <td>${entry.license?.expiresAt ? day(entry.license.expiresAt) : entry.license?.active ? 'no end date' : '—'}</td>
       <td class="admin-actions">
         <form method="post" action="/admin/guild/${entry.id}/activate">
           <input type="hidden" name="_csrf" value="{{CSRF}}">
-          <input type="number" name="days" value="30" min="0" max="3650" style="width:90px">
+          <input type="number" name="days" value="30" min="0" max="3650" aria-label="Days to activate">
           <button class="btn secondary" type="submit">Activate</button>
         </form>
         <form method="post" action="/admin/guild/${entry.id}/extend">
           <input type="hidden" name="_csrf" value="{{CSRF}}">
-          <input type="number" name="days" value="30" min="1" max="3650" style="width:90px">
+          <input type="number" name="days" value="30" min="1" max="3650" aria-label="Days to extend">
           <button class="btn secondary" type="submit">Extend</button>
         </form>
         <form method="post" action="/admin/guild/${entry.id}/deactivate">
@@ -161,25 +188,12 @@ export function adminPage({ user, guilds, requests, keys, audit, flash }) {
         </form>
         <form method="post" action="/admin/guild/${entry.id}/leave">
           <input type="hidden" name="_csrf" value="{{CSRF}}">
-          <button class="btn danger" type="submit">Force leave</button>
+          <button class="btn danger" type="submit">Remove from server</button>
         </form>
       </td>
     </tr>`,
     )
     .join('');
-
-  const keyRows = keys.length
-    ? keys
-        .map(
-          (entry) => `<tr>
-        <td><code>${esc(entry.key)}</code></td>
-        <td>${entry.days}d</td>
-        <td>${new Date(entry.createdAt).toISOString().slice(0, 10)}</td>
-        <td>${entry.redeemedAt ? `${esc(entry.redeemedGuildId)} · ${day(entry.redeemedAt)}` : 'unused'}</td>
-      </tr>`,
-        )
-        .join('')
-    : '<tr><td colspan="4" class="muted">No keys yet.</td></tr>';
 
   const auditRows = audit.length
     ? audit
@@ -193,45 +207,36 @@ export function adminPage({ user, guilds, requests, keys, audit, flash }) {
       </tr>`,
         )
         .join('')
-    : '<tr><td colspan="5" class="muted">No audit entries.</td></tr>';
+    : '<tr><td colspan="5" class="muted">No entries.</td></tr>';
 
   return shell({
-    title: 'Owner admin',
+    title: 'Owner panel',
     user,
     body: `
-<h1>Owner admin</h1>
-<p class="sub">Every server PRISM is in, licence state and activation requests.</p>
+<h1>Owner panel</h1>
+<p class="sub">Every server PRISM is in, and whether you have switched it on.</p>
 ${flashHtml(flash)}
 <div class="grid" style="margin-bottom:18px">
   <div class="card"><h3>Servers</h3><div class="big">${guilds.length}</div></div>
   <div class="card"><h3>Active</h3><div class="big">${guilds.filter((entry) => entry.license?.active).length}</div></div>
-  <div class="card"><h3>Pending requests</h3><div class="big">${requests.length}</div></div>
-  <div class="card"><h3>Unused keys</h3><div class="big">${keys.filter((entry) => !entry.redeemedAt).length}</div></div>
+  <div class="card"><h3>Requests</h3><div class="big">${requests.length}</div></div>
 </div>
 
 <section class="form">
   <h2>Activation requests</h2>
-  <table><thead><tr><th>#</th><th>Server</th><th>Requested by</th><th>Note</th><th>Date</th><th></th></tr></thead><tbody>${requestRows}</tbody></table>
+  <p class="hint">Approving a request switches the server on immediately.</p>
+  <div class="scroll"><table><thead><tr><th>#</th><th>Server</th><th>Asked by</th><th>Note</th><th>Date</th><th></th></tr></thead><tbody>${requestRows}</tbody></table></div>
 </section>
 
 <section class="form">
   <h2>Servers</h2>
-  <table><thead><tr><th>Server</th><th>Members</th><th>Licence</th><th>Expires</th><th>Actions</th></tr></thead><tbody>${guildRows}</tbody></table>
-</section>
-
-<section class="form">
-  <h2>Licence keys</h2>
-  <form method="post" action="/admin/key" class="actions" style="margin-bottom:14px">
-    <input type="hidden" name="_csrf" value="{{CSRF}}">
-    <input type="number" name="days" value="30" min="1" max="3650" style="width:110px">
-    <button class="btn secondary" type="submit">Generate key</button>
-  </form>
-  <table><thead><tr><th>Key</th><th>Days</th><th>Created</th><th>Redeemed</th></tr></thead><tbody>${keyRows}</tbody></table>
+  <p class="hint">0 days means it never runs out.</p>
+  <div class="scroll"><table><thead><tr><th>Server</th><th>Members</th><th>Status</th><th>Ends</th><th>Actions</th></tr></thead><tbody>${guildRows}</tbody></table></div>
 </section>
 
 <section class="form">
   <h2>Audit log</h2>
-  <table><thead><tr><th>When (UTC)</th><th>Action</th><th>Actor</th><th>Server</th><th>Detail</th></tr></thead><tbody>${auditRows}</tbody></table>
+  <div class="scroll"><table><thead><tr><th>When (UTC)</th><th>Action</th><th>By</th><th>Server</th><th>Detail</th></tr></thead><tbody>${auditRows}</tbody></table></div>
 </section>`,
   });
 }

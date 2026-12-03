@@ -1,10 +1,12 @@
 import { EmbedBuilder } from 'discord.js';
 import { sendGuildLog } from '../services/guildLog.js';
 import { applyTemplate } from '../services/templates.js';
+import { licenseState } from '../licensing.js';
 
 export async function onGuildMemberRemove(client, member) {
   const guild = member.guild;
   const config = client.store.getGuild(guild.id);
+  if (!licenseState(config).active) return;
 
   if (config.modules.onboarding !== false && config.welcome.goodbyeEnabled && config.welcome.channelId) {
     const channel =

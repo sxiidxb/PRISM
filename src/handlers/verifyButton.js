@@ -1,10 +1,18 @@
 import { MessageFlags } from 'discord.js';
+import { licenseState } from '../licensing.js';
 
 export async function handleVerifyButton(interaction, client) {
   const guild = interaction.guild;
   if (!guild) return;
 
   const config = client.store.getGuild(guild.id);
+  if (!licenseState(config).active) {
+    await interaction.reply({
+      content: 'This server is not active yet. Ask the server manager to request activation.',
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
   const verification = config.verification;
 
   if (!verification.enabled || !verification.roleId) {

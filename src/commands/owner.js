@@ -92,7 +92,7 @@ const deactivate = {
 const stats = {
   data: new SlashCommandBuilder()
     .setName('prism-stats')
-    .setDescription('Owner only: bot and licence overview')
+    .setDescription('Owner only: bot and activation overview')
     .setContexts(InteractionContextType.Guild),
   async execute(interaction, client) {
     if (!(await requireOwner(interaction))) return;
@@ -102,7 +102,6 @@ const stats = {
       .map((id) => client.store.getGuild(id))
       .filter((config) => licenseState(config).active).length;
     const pending = client.store.listRequests({ status: 'pending' }).length;
-    const unusedKeys = client.store.listLicenseKeys(500).filter((entry) => !entry.redeemedAt).length;
     const week = Date.now() - 7 * 86_400_000;
     const cases = client.store.data.cases.filter((entry) => entry.createdAt >= week).length;
 
@@ -111,9 +110,8 @@ const stats = {
       .setTitle('PRISM overview')
       .addFields(
         { name: 'Servers', value: String(client.guilds.cache.size), inline: true },
-        { name: 'Active licences', value: String(licensed), inline: true },
+        { name: 'Active servers', value: String(licensed), inline: true },
         { name: 'Pending requests', value: String(pending), inline: true },
-        { name: 'Unused keys', value: String(unusedKeys), inline: true },
         { name: 'Cases (7d)', value: String(cases), inline: true },
       );
 
@@ -155,37 +153,4 @@ const leave = {
   },
 };
 
-const key = {
-  data: new SlashCommandBuilder()
-    .setName('prism-key')
-    .setDescription('Owner only: generate a licence key')
-    .setContexts(InteractionContextType.Guild)
-    .addIntegerOption((option) =>
-      option
-        .setName('days')
-        .setDescription('Days the key grants (default 30)')
-        .setMinValue(1)
-        .setMaxValue(3650),
-    ),
-  async execute(interaction, client) {
-    if (!(await requireOwner(interaction))) return;
-    const days = interaction.options.getInteger('days') ?? 30;
-    const entry = client.store.createLicenseKey({
-      days,
-      createdBy: interaction.user.id,
-      createdByTag: interaction.user.tag,
-    });
-    client.store.addAudit({
-      actorId: interaction.user.id,
-      actorTag: interaction.user.tag,
-      action: 'create-key',
-      detail: `${entry.key} · ${days} days`,
-    });
-    await interaction.reply({
-      content: `Licence key for **${days} days**:\n\`${entry.key}\`\nRedeem it in the dashboard under the server's Activation tab.`,
-      flags: MessageFlags.Ephemeral,
-    });
-  },
-};
-
-export const ownerCommands = [activate, deactivate, stats, leave, key];
+export const ownerCommands = [activate, deactivate, stats, leave];

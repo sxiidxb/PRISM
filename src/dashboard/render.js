@@ -89,6 +89,11 @@ code{background:#171210;border:1px solid var(--line);border-radius:6px;padding:1
 .guildcard .name{display:flex;align-items:center;gap:12px;font-weight:700}
 .guildcard img,.avatar-fallback{width:42px;height:42px;border-radius:12px}
 .avatar-fallback{display:grid;place-items:center;background:var(--card2);color:var(--muted);font-weight:800}
+.admin-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.admin-actions form{display:flex;gap:6px;align-items:center;margin:0}
+.admin-actions input[type=number]{width:74px;padding:6px 8px;border-radius:8px}
+.admin-actions .btn{padding:7px 12px;font-size:13px}
+@media (max-width:720px){.admin-actions{flex-direction:column;align-items:stretch}}
 footer{color:var(--muted);font-size:12px;text-align:center;padding:0 0 30px}
 @media (max-width:600px){main{padding:22px 14px 48px}.hero{padding:24px}}
 `;
@@ -137,17 +142,21 @@ const check = (name, label, checked) =>
 const field = (label, control, hint) =>
   `<label class="field"><span>${esc(label)}</span>${control}${hint ? `<span class="muted">${esc(hint)}</span>` : ''}</label>`;
 
-function nav(guildId, active) {
-  const tabs = [
-    ['overview', 'Overview'],
-    ['modules', 'Modules'],
-    ['activation', 'Activation'],
-    ['moderation', 'Moderation'],
-    ['username', 'Username shield'],
-    ['community', 'Community'],
-    ['logs', 'Logs'],
-    ['cases', 'Cases'],
-  ];
+function nav(guildId, active, { locked = false } = {}) {
+  // While a server is switched off there is nothing to navigate to, so the tab
+  // bar collapses to the one page that still works.
+  const tabs = locked
+    ? [['activation', 'Activation']]
+    : [
+        ['overview', 'Overview'],
+        ['modules', 'Modules'],
+        ['activation', 'Activation'],
+        ['moderation', 'Moderation'],
+        ['username', 'Username shield'],
+        ['community', 'Community'],
+        ['logs', 'Logs'],
+        ['cases', 'Cases'],
+      ];
   return `<nav class="tabs">${tabs
     .map(
       ([slug, label]) =>
@@ -164,7 +173,7 @@ export function landingPage({ error, configured }) {
 <div class="hero">
   <div class="brand"><span class="ring">P</span> PRISM</div>
   <div class="phonetic">/ˈprɪzəm/</div>
-  <p class="tag">An acronym-style mod bot that scans for violations with quiet, focused precision.</p>
+  <p class="tag">A moderation bot that scans for violations with quiet, focused precision.</p>
   ${error ? `<div class="banner bad">${esc(error)}</div>` : ''}
   ${
     configured
@@ -191,7 +200,7 @@ export function guildPickerPage({ user, guilds, botGuildIds, licenses = {}, flas
           botGuildIds.has(guild.id)
             ? `<span class="pill ${
                 licenses[guild.id]?.active ? 'on' : 'warn'
-              }">${licenses[guild.id]?.active ? 'Active' : 'Not activated'}</span>
+              }">${licenses[guild.id]?.active ? 'Active' : 'Waiting for owner'}</span>
               <a class="btn secondary" href="/g/${guild.id}">Manage</a>`
             : '<span class="pill warn">PRISM not added</span>'
         }
@@ -245,9 +254,9 @@ ${nav(guild.id, 'overview')}
 <p class="sub">${guild.memberCount} members · ${stats.total} cases in the last 7 days</p>
 ${flashHtml(flash)}
 <div class="banner ${license?.active ? 'ok' : 'info'}">
-  <strong>Licence:</strong> ${license?.active ? 'active' : license?.status === 'expired' ? 'expired' : 'inactive'}
-  ${license?.expiresAt ? `· expires ${new Date(license.expiresAt).toISOString().slice(0, 10)}` : license?.active ? '· lifetime' : ''}
-  · <a href="/g/${guild.id}/activation">${license?.active ? 'Manage activation' : 'Activate this server'}</a>
+  <strong>Activation:</strong> ${license?.active ? 'active' : license?.status === 'expired' ? 'expired' : 'inactive'}
+  ${license?.expiresAt ? `· expires ${new Date(license.expiresAt).toISOString().slice(0, 10)}` : license?.active ? '· no end date' : ''}
+  · <a href="/g/${guild.id}/activation">${license?.active ? 'Manage activation' : 'Activation'}</a>
 </div>
 ${warnings.length ? `<div class="banner bad"><strong>Needs attention</strong><br>${warnings.map(esc).join('<br>')}</div>` : ''}
 <div class="grid">

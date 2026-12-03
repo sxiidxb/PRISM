@@ -9,13 +9,16 @@ export async function onMessageCreate(client, message) {
   if (!message.content && message.attachments.size === 0) return;
 
   const config = client.store.getGuild(message.guildId);
-  const licensed = licenseState(config).active;
 
-  if (licensed && config.modules.spark !== false) {
+  // Inert until the owner activates the server: no scanning, no points, no
+  // auto-responders, and no case stored.
+  if (!licenseState(config).active) return;
+
+  if (config.modules.spark !== false) {
     await maybeAutoRespond(message, config);
   }
 
-  if (licensed && config.modules.pulse && !message.author.bot) {
+  if (config.modules.pulse && !message.author.bot) {
     const result = grantXp(client.store, message.guildId, message.author.id);
     if (result.leveledUp) {
       message.channel

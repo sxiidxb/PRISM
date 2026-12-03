@@ -12,7 +12,7 @@ import {
   extendGuild,
   isOwner,
   licenseState,
-  redeemKey,
+  pendingRequestFor,
   requestActivation,
 } from '../licensing.js';
 import { sendVerifyPanel } from '../services/verification.js';
@@ -235,8 +235,20 @@ export function startDashboard(client) {
 
   const requireLicense = (req, res, next) => {
     if (req.license.active) return next();
-    return res.redirect(
-      `/g/${req.guild.id}/activation?err=${encodeURIComponent('Activate this server to unlock its settings.')}`,
+    // Render a locked page rather than redirecting: a redirect loop is easy to
+    // get wrong, and the manager needs a plain explanation of who to ask.
+    const pendingRequest = pendingRequestFor(client.store, req.guild.id);
+    return res.status(403).send(
+      render(
+        licenseView.lockedPage({
+          user: req.session,
+          guild: req.guild,
+          license: req.license,
+          pendingRequest,
+          isOwnerView: isOwner(req.session.userId, env.ownerId),
+        }),
+        req,
+      ),
     );
   };
 
@@ -326,7 +338,7 @@ export function startDashboard(client) {
     );
   });
 
-  app.get('/g/:id', requireSession, requireGuild, (req, res) => {
+  app.get('/g/:id', requireSession, requireGuild, requireLicense, (req, res) => {
     const guild = req.guild;
     res.send(render(
       view.overviewPage({
@@ -340,10 +352,10 @@ export function startDashboard(client) {
     );
   });
 
+  // The activation page stays reachable while inactive: it is where a manager
+  // asks the owner to switch the server on. It cannot grant anything itself.
   app.get('/g/:id/activation', requireSession, requireGuild, (req, res) => {
-    const pendingRequest =
-      client.store.listRequests({ status: 'pending', limit: 500 }).find((entry) => entry.guildId === req.guild.id) ??
-      null;
+    const pendingRequest = pendingRequestFor(client.store, req.guild.id);
 
     res.send(render(
       licenseView.activationPage({
@@ -353,18 +365,10 @@ export function startDashboard(client) {
         license: req.license,
         audit: client.store.listAudit({ guildId: req.guild.id, limit: 25 }),
         pendingRequest,
+        isOwnerView: isOwner(req.session.userId, env.ownerId),
         flash: flashOf(req),
       }), req),
     );
-  });
-
-  app.post('/g/:id/activate', requireSession, requireGuild, (req, res) => {
-    const result = redeemKey(client.store, req.guild.id, str(req.body, 'key'), {
-      actorId: req.session.userId,
-      actorTag: req.session.username,
-    });
-    const flag = result.ok ? 'ok' : 'err';
-    res.redirect(`/g/${req.guild.id}/activation?${flag}=${encodeURIComponent(result.message)}`);
   });
 
   app.post('/g/:id/request', requireSession, requireGuild, (req, res) => {
@@ -374,11 +378,11 @@ export function startDashboard(client) {
       note: str(req.body, 'note').slice(0, 400),
     });
     res.redirect(
-      `/g/${req.guild.id}/activation?ok=${encodeURIComponent('Activation request sent.')}`,
+      `/g/${req.guild.id}/activation?ok=${encodeURIComponent('Request sent. The owner has to approve it before this server switches on.')}`,
     );
   });
 
-  app.get('/g/:id/modules', requireSession, requireGuild, (req, res) => {
+  app.get('/g/:id/modules', requireSession, requireGuild, requireLicense, (req, res) => {
     res.send(render(
       licenseView.modulesPage({
         user: req.session,
@@ -608,6 +612,9 @@ export function startDashboard(client) {
     res.redirect(`/g/${req.guild.id}/logs?ok=${encodeURIComponent('Log settings saved.')}`);
   });
 
+  // Cases are the server's own records, not a feature surface, and the privacy
+  // policy promises managers can review and delete them. So this page and the
+  // delete action stay reachable even while the server is switched off.
   app.get('/g/:id/cases', requireSession, requireGuild, (req, res) => {
     const filter = typeof req.query.type === 'string' ? req.query.type : '';
     const cases = client.store
@@ -659,7 +666,6 @@ export function startDashboard(client) {
         user: req.session,
         guilds,
         requests: client.store.listRequests({ status: 'pending' }),
-        keys: client.store.listLicenseKeys(50),
         audit: client.store.listAudit({ limit: 40 }),
         flash: flashOf(req),
       }), req),
@@ -736,20 +742,9 @@ export function startDashboard(client) {
     res.redirect(`/admin?ok=${encodeURIComponent('Request denied.')}`);
   });
 
-  app.post('/admin/key', requireSession, requireOwner, (req, res) => {
-    const days = num(req.body, 'days', 1, 3650, 30);
-    const entry = client.store.createLicenseKey({
-      days,
-      createdBy: req.session.userId,
-      createdByTag: req.session.username,
-    });
-    client.store.addAudit({
-      actorId: req.session.userId,
-      actorTag: req.session.username,
-      action: 'create-key',
-      detail: `${entry.key} · ${days} days`,
-    });
-    res.redirect(`/admin?ok=${encodeURIComponent(`Key ${entry.key} created for ${days} days.`)}`);
+  // Old links to the removed key screen land on a clear message instead of a 404.
+  app.all('/admin/key', requireSession, requireOwner, (req, res) => {
+    res.redirect(`/admin?err=${encodeURIComponent('Licence keys are no longer used. Activate a server from the list.')}`);
   });
 
   app.use((req, res) => res.status(404).send(render(view.errorPage('Not found', 'That page does not exist.'), req)));

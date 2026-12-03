@@ -49,8 +49,9 @@ const pages = {
   }),
   modulesPage: license.modulesPage({ user, guild, config, license: licenseState }),
   activationPage: license.activationPage({ user, guild, config, license: licenseState }),
+  lockedPage: license.lockedPage({ user, guild, license: { active: false, status: 'inactive' }, pendingRequest: null }),
   adminPage: license.adminPage({
-    user, guilds: [guild], requests: [], keys: [], audit: [],
+    user, guilds: [guild], requests: [], audit: [],
   }),
   errorPage: view.errorPage('Not found', 'That page does not exist.'),
 };

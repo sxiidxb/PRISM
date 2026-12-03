@@ -1,4 +1,7 @@
 import {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
   ChannelType,
   EmbedBuilder,
   InteractionContextType,
@@ -59,6 +62,32 @@ export default {
   async execute(interaction, client) {
     const guild = interaction.guild;
     const config = client.store.getGuild(guild.id);
+    const license = licenseState(config);
+
+    // Until the owner switches the server on, /setup only explains how to ask.
+    // It deliberately does not list features or change any setting.
+    if (!license.active) {
+      const row = new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+          .setStyle(ButtonStyle.Link)
+          .setURL(`${env.dashboardBaseUrl}/g/${guild.id}/activation`)
+          .setLabel('Request activation'),
+      );
+      await interaction.reply({
+        embeds: [
+          new EmbedBuilder()
+            .setColor(0xffb86b)
+            .setTitle('PRISM is waiting for the owner')
+            .setDescription(
+              'This server has not been switched on yet, so nothing has been changed.\n\n' +
+                'Press the button to open the dashboard and send an activation request. Once the owner approves it, run `/setup` again.',
+            ),
+        ],
+        components: [row],
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
 
     let logChannel = interaction.options.getChannel('log_channel');
     let createdLog = false;
@@ -131,12 +160,12 @@ export default {
       )
       .setFooter({ text: 'Run /config view any time to review or change these settings.' });
 
-    const license = licenseState(client.store.getGuild(guild.id));
+    const activation = licenseState(client.store.getGuild(guild.id));
     embed.addFields({
       name: 'Activation',
-      value: license.active
-        ? `✅ Active${license.expiresAt ? ` until <t:${Math.floor(license.expiresAt / 1000)}:d>` : ' (lifetime)'}`
-        : '⚠️ Not activated — most commands are locked until you activate this server.',
+      value: activation.active
+        ? `✅ Active${activation.expiresAt ? ` until <t:${Math.floor(activation.expiresAt / 1000)}:d>` : ' (no end date)'}`
+        : '⚠️ Not active — ask the owner to switch this server on.',
     });
     embed.addFields({
       name: 'Dashboard',

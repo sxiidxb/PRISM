@@ -1,12 +1,12 @@
 import { MessageFlags } from 'discord.js';
 import { licenseState } from '../licensing.js';
 
-/** Reply and return false when a module is switched off or the guild is inactive. */
+/** Reply and return false when a module is switched off or the server is not active. */
 export async function requireModule(interaction, client, moduleName) {
   const config = client.store.getGuild(interaction.guildId);
   if (!licenseState(config).active) {
     await interaction.reply({
-      content: 'This server is not activated. Activate it on the PRISM dashboard first.',
+      content: 'This server is not active yet. Ask the server manager to request activation in the PRISM dashboard.',
       flags: MessageFlags.Ephemeral,
     });
     return false;
