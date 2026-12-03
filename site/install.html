@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Add PRISM to your server</title>
+  <meta name="description" content="Pick the server you want PRISM on, check the permissions it asks for, then add it.">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="favicon.ico" sizes="any">
+  <link rel="icon" href="assets/logo/prism-mark.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/logo/apple-touch-icon.png">
+  <link rel="canonical" href="https://prismbot.cc.cd/install">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="PRISM">
+  <meta property="og:title" content="Add PRISM to your server">
+  <meta property="og:description" content="Pick the server you want PRISM on, check the permissions it asks for, then add it.">
+  <meta property="og:image" content="https://prismbot.cc.cd/assets/social/prism-og-1200x630.png">
+  <meta property="og:url" content="https://prismbot.cc.cd/install">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <link rel="stylesheet" href="legal.css">
+  <style>
+    /* Install-specific bits, kept here so legal.css stays shared. */
+    .pick { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 30px; }
+    .pick a {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-height: 46px; padding: 0 26px; border-radius: 980px;
+      background: var(--blue); color: #fff; font-size: 16px; font-weight: 500;
+      text-decoration: none; transition: background 0.2s ease;
+    }
+    .pick a:hover { background: #0071e3; }
+    .pick a.ghost {
+      background: transparent; color: var(--ink); border: 1px solid var(--line);
+    }
+    .pick a.ghost:hover { background: var(--soft); }
+
+    .perms { margin: 0 0 18px; }
+    .perms li {
+      display: flex; gap: 10px; align-items: flex-start;
+      padding: 11px 0; border-bottom: 1px solid var(--line); margin: 0;
+    }
+    .perms li:last-child { border-bottom: 0; }
+    .perms b { font-weight: 600; white-space: nowrap; }
+    .perms span { color: var(--ink-2); }
+
+    /* On narrow screens the label and the reason read better stacked than
+       squeezed into two columns. */
+    @media (max-width: 560px) {
+      .perms li { display: block; }
+      .perms li b { display: block; white-space: normal; margin-bottom: 2px; }
+    }
+
+    .after { counter-reset: step; margin: 0; list-style: none; }
+    .after li {
+      margin: 0 0 14px; padding-left: 34px; position: relative; color: var(--ink-2);
+    }
+    .after li::before {
+      counter-increment: step; content: counter(step);
+      position: absolute; left: 0; top: 1px;
+      width: 22px; height: 22px; border-radius: 50%;
+      background: var(--soft); color: var(--ink);
+      font-size: 12px; font-weight: 600;
+      display: grid; place-items: center;
+    }
+    .after b { color: var(--ink); font-weight: 600; }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="nav">
+    <div class="nav-inner">
+      <a class="brand" href="/">
+        <img src="assets/logo/prism-mark.svg" alt="" width="22" height="22">
+        <span>PRISM</span>
+      </a>
+      <a class="nav-back" href="/">Back to the site</a>
+    </div>
+  </header>
+
+  <main id="main">
+    <h1>Add PRISM to your server</h1>
+    <p class="lead">
+      Adding takes about a minute. You need to own the server, or have the Manage Server
+      permission.
+    </p>
+
+    <div class="pick">
+      <a href="https://discord.com/api/oauth2/authorize?client_id=1577699284395229266&amp;permissions=1099511720982&amp;scope=bot%20applications.commands">Add to Discord</a>
+      <a class="ghost" href="https://dashboard.prismbot.cc.cd/guilds">I already added it</a>
+    </div>
+
+    <h2>What PRISM asks for, and why</h2>
+    <p>
+      Discord shows you this list before anything is added. PRISM asks for the permissions it
+      needs to moderate, welcome members and run tickets. Each one has a job:
+    </p>
+    <ul class="perms">
+      <li><b>Read messages</b><span>so it can spot a message that breaks your rules.</span></li>
+      <li><b>Manage messages</b><span>so it can remove that message.</span></li>
+      <li><b>Kick and ban members</b><span>only when a rule you set says to, or when staff run the command.</span></li>
+      <li><b>Timeout members</b><span>so it can slow someone down without removing them.</span></li>
+      <li><b>Manage roles</b><span>so it can give new members their roles and run the role panel.</span></li>
+      <li><b>Manage channels</b><span>so it can create private ticket channels and the log channel.</span></li>
+      <li><b>Send messages and embeds</b><span>so it can reply, log and post announcements.</span></li>
+    </ul>
+    <p>
+      PRISM never asks to read your direct messages, and it only works in servers it has been
+      added to. It stores text and names, never images or files.
+    </p>
+
+    <h2>After you add it</h2>
+    <ol class="after">
+      <li><b>Sign in to the dashboard.</b> Use Discord so PRISM knows which servers you can change.</li>
+      <li><b>Pick your server.</b> You only see servers you are allowed to manage.</li>
+      <li><b>Activate it.</b> Redeem a licence key, or ask for activation, on the Activation tab.</li>
+      <li><b>Turn on what you need.</b> Shield and Onboarding work straight away; the rest are one click each.</li>
+    </ol>
+
+    <div class="callout">
+      <strong>Something not working?</strong> Ask in the support server:
+      <a href="https://discord.gg/wRyCRF75At" target="_blank" rel="noopener noreferrer">discord.gg/wRyCRF75At</a>.
+      Someone will help you get set up.
+    </div>
+  </main>
+
+  <footer>
+    <nav aria-label="Footer">
+      <a href="/">Home</a>
+      <a href="terms.html">Terms of Service</a>
+      <a href="privacy.html">Privacy Policy</a>
+      <a href="https://discord.gg/wRyCRF75At" target="_blank" rel="noopener noreferrer">Support</a>
+    </nav>
+    <p>PRISM is a separate project and is not made by Discord. © 2026 PRISM</p>
+  </footer>
+</body>
+</html>
