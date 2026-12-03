@@ -44,7 +44,9 @@ try {
   git(['worktree', 'add', '--detach', worktree, 'HEAD']);
 
   // Orphan branch: no history is carried over, so the tree is exactly site/.
-  git(['checkout', '-q', '--orphan', 'publish'], worktree);
+  // Name it uniquely so a leftover branch from an interrupted run cannot clash.
+  const tmpBranch = `publish-${Date.now().toString(36)}`;
+  git(['checkout', '-q', '--orphan', tmpBranch], worktree);
   git(['rm', '-rq', '--cached', '.'], worktree);
 
   // Clear the checkout without touching .git.
@@ -60,7 +62,7 @@ try {
        'commit', '-q', '-m', 'Publish the PRISM site'], worktree);
 
   const head = git(['rev-parse', 'HEAD'], worktree);
-  git(['push', '--force', 'origin', `publish:${BRANCH}`]);
+  git(['push', '--force', 'origin', `${tmpBranch}:${BRANCH}`]);
 
   console.log(`Done. ${BRANCH} is now ${head.slice(0, 7)}.`);
   console.log('Pages rebuilds automatically; check https://prismbot.cc.cd/ in about a minute.');
