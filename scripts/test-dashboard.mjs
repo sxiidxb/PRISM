@@ -20,6 +20,8 @@ process.env.CLIENT_ID = '1577699284395229266';
 
 const GUILD_ID = '123456789012345678';
 const OTHER_GUILD = '223456789012345678';
+const INVITE_GUILD = '323456789012345678';
+const NO_ACCESS_GUILD = '423456789012345678';
 
 // --- stub the Discord API so the real OAuth callback can run offline --------
 const realFetch = globalThis.fetch;
@@ -39,6 +41,11 @@ globalThis.fetch = async (url, init) => {
       JSON.stringify([
         { id: GUILD_ID, name: 'Locked server', owner: true, permissions: '0' },
         { id: OTHER_GUILD, name: 'Other server', owner: true, permissions: '0' },
+        // Manage Server (0x20) without Administrator or ownership, and PRISM is
+        // not in it: this is the card that must show an invite link.
+        { id: INVITE_GUILD, name: 'Invite target', owner: false, permissions: '32' },
+        // Has neither: must not appear at all.
+        { id: NO_ACCESS_GUILD, name: 'Someone else', owner: false, permissions: '1024' },
       ]),
       { status: 200, headers: { 'Content-Type': 'application/json' } },
     );
@@ -99,6 +106,9 @@ const guildChannels = (id) =>
   new Map([
     ['311111111111111111', makeTextChannel('311111111111111111', 'general', 1)],
     ['322222222222222222', makeTextChannel('322222222222222222', 'staff', 2)],
+    // Names the server scanner recognises, so the scan page has real rows.
+    ['344444444444444444', makeTextChannel('344444444444444444', 'mod-logs', 3)],
+    ['355555555555555555', makeTextChannel('355555555555555555', 'welcome', 4)],
     // A category, so the ticket form has somewhere to choose from.
     [
       '333333333333333333',
@@ -128,7 +138,8 @@ const makeGuild = (id, name) => ({
       ['399999999999999999', { id: '399999999999999999', name: 'Staff', position: 3, managed: false }],
     ]),
   },
-  members: { me: { permissions } },
+  members: { me: { permissions, roles: { highest: { id: '388888888888888888', name: 'PRISM', position: 8 } } } },
+  autoModerationRules: { fetch: async () => new Map() },
 });
 
 const guilds = new Map([
@@ -197,6 +208,22 @@ try {
   assert.equal(picker.status, 200);
   assert.ok(picker.text.includes('Waiting for owner'), 'picker shows waiting state');
   assert.ok(!picker.text.includes('Not activated'), 'old wording is gone');
+
+  // 2a. A server where the user can manage but PRISM is absent offers a real
+  // invite, built from CLIENT_ID, with the full permission list.
+  assert.ok(picker.text.includes('Invite target'), 'manageable server without the bot is listed');
+  assert.ok(picker.text.includes(`guild_id=${INVITE_GUILD}`), 'invite pre-selects that server');
+  assert.ok(picker.text.includes('disable_guild_select=true'), 'invite locks the server choice');
+  assert.ok(picker.text.includes('permissions=1426899594486'), 'invite asks for the full permission set');
+  assert.ok(picker.text.includes('scope=bot+applications.commands') || picker.text.includes('scope=bot%20applications.commands'), 'invite includes the command scope');
+  assert.ok(!picker.text.includes('install.html'), 'no invite points at a static page');
+  assert.ok(!picker.text.includes('Someone else'), 'a server without Manage Server is hidden');
+  assert.ok(!picker.text.includes(NO_ACCESS_GUILD), 'no-add server id is not rendered');
+
+  // 2b. A missing CLIENT_ID must explain itself, not render a dead link.
+  const setupError = await get('/setup-error');
+  assert.equal(setupError.status, 503);
+  assert.ok(setupError.text.includes('CLIENT_ID'), 'setup error names the missing value');
 
   // 3. Opening an inactive server shows the locked page, not the dashboard.
   const overview = await get(`/g/${GUILD_ID}`);
@@ -275,6 +302,63 @@ try {
   const emptySched = await get(`/g/${GUILD_ID}/scheduled`);
   assert.equal(emptySched.status, 200, '/scheduled opens when active');
   assert.ok(emptySched.text.includes('Nothing is scheduled'), 'empty state is explained, not blank');
+
+  // 8a. The scan page runs a real scan and applies one suggestion.
+  const emptyScan = await get(`/g/${GUILD_ID}/scan`);
+  assert.equal(emptyScan.status, 200, '/scan opens when active');
+  assert.ok(emptyScan.text.includes('has not been scanned yet'), 'says nothing has been scanned');
+
+  const scanToken = csrfFrom(emptyScan.text);
+  const ran = await get(`/g/${GUILD_ID}/scan`, {
+    method: 'POST',
+    body: `_csrf=${encodeURIComponent(scanToken)}`,
+  });
+  assert.equal(ran.status, 302, 'scan run');
+  assert.match(ran.location, /ok=/, 'scan reports what it found');
+
+  const scanned = store.getGuild(GUILD_ID).scanned;
+  assert.ok(scanned?.at, 'scan result stored on the config');
+  assert.ok(scanned.suggestions.length > 0, 'suggestions stored');
+
+  const logsEntry = scanned.suggestions.find((entry) => entry.field === 'logs.channelId');
+  assert.equal(logsEntry?.value, '344444444444444444', 'mod-logs suggested as the log channel');
+
+  const scanPage = await get(`/g/${GUILD_ID}/scan`);
+  assert.ok(scanPage.text.includes('Event logs'), 'suggestion listed on the page');
+  const applyToken = csrfFrom(scanPage.text);
+
+  // A field that is not on the whitelist is refused, even if it is posted.
+  const hostile = await get(`/g/${GUILD_ID}/scan/apply`, {
+    method: 'POST',
+    body: new URLSearchParams({ _csrf: applyToken, field: 'modules.desk' }).toString(),
+  });
+  assert.equal(hostile.status, 302);
+  assert.equal(store.getGuild(GUILD_ID).modules.desk, false, 'a non-scannable field was not written');
+
+  const applied = await get(`/g/${GUILD_ID}/scan/apply`, {
+    method: 'POST',
+    body: new URLSearchParams({ _csrf: applyToken, field: 'logs.channelId' }).toString(),
+  });
+  assert.equal(applied.status, 302);
+  assert.match(applied.location, /ok=/, 'apply reports success');
+  assert.equal(store.getGuild(GUILD_ID).logs.channelId, '344444444444444444', 'log channel written');
+  assert.equal(
+    store.getGuild(GUILD_ID).scanned.suggestions.find((entry) => entry.field === 'logs.channelId').applied,
+    true,
+    'the suggestion is marked applied',
+  );
+
+  // Applying the same one twice is refused rather than silently repeated.
+  const again = await get(`/g/${GUILD_ID}/scan/apply`, {
+    method: 'POST',
+    body: new URLSearchParams({ _csrf: applyToken, field: 'logs.channelId' }).toString(),
+  });
+  assert.match(again.location, /err=/, 'a second apply is refused');
+
+  // The short path the bot hands out reaches the same page.
+  const shortScan = await get(`/dashboard/${GUILD_ID}/scan`);
+  assert.equal(shortScan.status, 302);
+  assert.equal(shortScan.location, `/g/${GUILD_ID}/scan`);
 
   // 8b. The scheduled page lists real rows and its two actions work.
   const dueTask = store.addTask({
@@ -530,6 +614,7 @@ try {
   assert.equal(dashBadId.location, '/guilds', 'a malformed id falls back to the list');
 
   console.log('ok: real OAuth sign-in issues a session');
+  console.log('ok: the server picker links to a real invite and hides unmanageable servers');
   console.log('ok: /dashboard and /dashboard/<guildId> resolve to the guild page');
   console.log('ok: inactive server shows the locked page on every feature route');
   console.log('ok: requesting activation does not unlock, and says it is pending');
@@ -539,6 +624,7 @@ try {
   console.log('ok: new pages open for an active server and save real values');
   console.log('ok: ticket settings save and the panel posts for real');
   console.log('ok: scheduled page lists posts and giveaways, and both actions work');
+  console.log('ok: server scan finds channels and applies a suggestion');
   console.log('ok: config API requires a session and hides licence internals');
   console.log('ok: send-message API explains invalid input');
   console.log('ok: website webhook needs the guild token, not a cookie');

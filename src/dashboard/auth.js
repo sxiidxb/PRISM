@@ -2,9 +2,22 @@ import { env } from '../config.js';
 
 const API = 'https://discord.com/api/v10';
 const MANAGE_GUILD = 0x20n;
+const ADMINISTRATOR = 0x8n;
+
+/**
+ * Send the user back to /guilds after Discord, which is where the server picker
+ * lives. If the app is mounted on a different origin behind a proxy, set
+ * DASHBOARD_BASE_URL and this still resolves.
+ */
+export function postLoginPath() {
+  return '/guilds';
+}
 
 export function redirectUri() {
-  return `${env.dashboardBaseUrl}/callback`;
+  // REDIRECT_URI wins when set, because a reverse proxy or a custom domain may
+  // not match DASHBOARD_BASE_URL exactly. The value must be copied character for
+  // character into the Discord developer portal.
+  return env.redirectUri || `${env.dashboardBaseUrl}/callback`;
 }
 
 export function authorizeUrl(state) {
@@ -55,7 +68,9 @@ export async function fetchGuilds(accessToken) {
 
 export function canManage(guild) {
   try {
-    return Boolean(guild.owner) || (BigInt(guild.permissions) & MANAGE_GUILD) === MANAGE_GUILD;
+    if (guild.owner) return true;
+    const bits = BigInt(guild.permissions);
+    return (bits & MANAGE_GUILD) === MANAGE_GUILD || (bits & ADMINISTRATOR) === ADMINISTRATOR;
   } catch {
     return false;
   }

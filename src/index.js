@@ -26,6 +26,7 @@ import {
 } from './automation/message.js';
 import { startFeedPoller, startPurgeWorker } from './services/feedPoller.js';
 import { startScheduler } from './services/scheduler.js';
+import { scanGuild } from './services/scanner.js';
 
 assertEnv();
 
@@ -48,6 +49,33 @@ try {
   process.exit(1);
 }
 client.raid = new RaidTracker();
+
+/**
+ * Scan a guild shortly after PRISM joins it.
+ *
+ * Discord sends GuildCreate before the channel and role caches have necessarily
+ * settled, so this waits briefly and re-fetches the guild. A failure is logged
+ * and leaves no scan behind, which is harmless: the owner can run the scan from
+ * the dashboard.
+ */
+async function runInitialScan(client, guild) {
+  await new Promise((resolve) => setTimeout(resolve, 2_000));
+
+  // The guild may have been left again in the meantime.
+  if (!client.guilds.cache.has(guild.id)) return;
+
+  const fresh = await client.guilds.fetch(guild.id).catch(() => guild);
+  const summary = await scanGuild(fresh, {
+    config: client.store.getGuild(guild.id),
+    clientUserId: client.user?.id ?? null,
+  });
+
+  client.store.saveScan(guild.id, summary, { by: 'system' });
+  log(
+    `Scanned new guild ${guild.id}: ${summary.counts.textChannels} text, ` +
+      `${summary.counts.roles} roles, ${summary.suggestions.length} suggestion(s).`,
+  );
+}
 
 client.once(Events.ClientReady, async (ready) => {
   log(`Logged in as ${ready.user.tag} — serving ${ready.guilds.cache.size} guild(s).`);
@@ -84,6 +112,17 @@ client.once(Events.ClientReady, async (ready) => {
   }
 
   client.dashboard = startDashboard(client);
+
+  // Print the two addresses that must match Discord's developer portal. A
+  // mismatch here is the cause of almost every "sign-in is broken" report, and
+  // an exact string is far easier to compare than a guess.
+  if (env.clientSecret) {
+    const { redirectUri } = await import('./dashboard/auth.js');
+    const { safeInviteUrl } = await import('./invite.js');
+    log(`Dashboard base URL: ${env.dashboardBaseUrl}`);
+    log(`OAuth redirect URL must be exactly: ${redirectUri()}`);
+    log(`Bot invite: ${safeInviteUrl() ?? '(CLIENT_ID missing)'}`);
+  }
 
   // Background jobs. Each returns a stop function.
   client.jobs = [
@@ -137,6 +176,13 @@ client.on(Events.MessageReactionAdd, (reaction, user) => {
 
   run().catch((err) => error('Starboard failed', err));
 });
+client.on(Events.GuildCreate, (guild) => {
+  // A new server is scanned once, so its dashboard already has suggestions the
+  // first time an owner opens it. It runs in the background: joining must never
+  // be blocked or fail because a scan hit a permission wall.
+  runInitialScan(client, guild).catch((err) => error(`Initial scan failed for guild ${guild.id}`, err));
+});
+
 client.on(Events.GuildDelete, (guild) => {
   // Discord only emits this when the bot is actually removed or the server is
   // deleted; a temporary outage fires GuildUnavailable instead. So we delete

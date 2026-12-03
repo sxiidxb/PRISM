@@ -70,6 +70,20 @@ const pages = {
       { id: 1, prize: 'Nitro', status: 'running', endsAt: Date.now() + 3_600_000, entries: ['a', 'b'], winnerIds: [] },
     ],
   }),
+  scanPage: features.scanPage({
+    user,
+    guild,
+    scan: {
+      at: Date.now() - 60_000,
+      by: 'system',
+      summary: { counts: { textChannels: 4, voiceChannels: 1, roles: 6 }, autoMod: { supported: true, rules: [] } },
+      warnings: ['Move the PRISM role above Muted.'],
+      suggestions: [
+        { field: 'logs.channelId', label: 'Event logs', kind: 'channel', value: '111111111111111111', valueName: '#mod-logs', confidence: 'high', reason: 'Looks like the log channel.', applied: false },
+      ],
+      applied: [],
+    },
+  }),
   errorPage: view.errorPage('Not found', 'That page does not exist.'),
 };
 

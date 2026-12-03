@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { automationsPage, modmailPage, scheduledPage, sendPage, websitePage } from '../src/dashboard/renderFeatures.js';
+import { automationsPage, modmailPage, scanPage, scheduledPage, sendPage, websitePage } from '../src/dashboard/renderFeatures.js';
 import { communityPage } from '../src/dashboard/render.js';
 import { modulesPage } from '../src/dashboard/renderLicense.js';
 import { withCsrf } from '../src/dashboard/render.js';
@@ -70,6 +70,32 @@ const pages = {
       { id: 1, prize: 'Nitro', status: 'running', endsAt: Date.now() + 3_600_000, entries: new Array(12), winnerIds: [] },
       { id: 2, prize: 'Steam key', status: 'ended', endsAt: Date.now() - 3_600_000, entries: new Array(5), winnerIds: ['42'] },
     ],
+  }),
+  scan: scanPage({
+    user,
+    guild,
+    scan: {
+      at: Date.now() - 120_000,
+      by: 'system',
+      summary: {
+        counts: { textChannels: 12, voiceChannels: 4, categories: 5, roles: 18 },
+        autoMod: {
+          supported: true,
+          rules: [
+            { id: '1', name: 'Block scam links', kind: 'keyword', keywords: ['free nitro'], actions: [{ type: 'block' }], enabled: true },
+            { id: '2', name: 'Mention spam', kind: 'mention-spam', keywords: [], actions: [{ type: 'timeout', minutes: 10 }], enabled: true },
+          ],
+        },
+      },
+      warnings: ['"Muted" is at or above the bot\'s role, so the bot cannot apply it. Move the PRISM role above it.'],
+      applied: [],
+      suggestions: [
+        { field: 'logs.channelId', label: 'Event logs', kind: 'channel', value: '111111111111111111', valueName: '#mod-logs', confidence: 'high', reason: '#mod-logs is where logging usually goes.', applied: false },
+        { field: 'welcome.channelId', label: 'Welcome messages', kind: 'channel', value: '222222222222222222', valueName: '#welcome', confidence: 'high', reason: '#welcome looks like it belongs to welcome messages.', applied: false },
+        { field: 'tickets.staffRoleId', label: 'Ticket staff', kind: 'role', value: '399999999999999999', valueName: 'Staff', confidence: 'high', reason: '"Staff" is the closest thing to a staff role.', applied: false },
+        { field: 'automations.starboard.channelId', label: 'Starboard', kind: 'channel', value: '111111111111111111', valueName: '#starboard', confidence: 'medium', reason: '#starboard looks like it belongs to starboard.', applied: false },
+      ],
+    },
   }),
 };
 

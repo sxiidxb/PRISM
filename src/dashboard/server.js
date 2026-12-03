@@ -4,6 +4,7 @@ import { ChannelType } from 'discord.js';
 import { env } from '../config.js';
 import { ACTIONS } from '../store.js';
 import { canManage, exchangeCode, fetchGuilds, fetchUser, authorizeUrl } from './auth.js';
+import { safeInviteUrl } from '../invite.js';
 import * as view from './render.js';
 import * as licenseView from './renderLicense.js';
 import {
@@ -22,6 +23,7 @@ import { applyForm as applyAutomationForm } from '../automation/config.js';
 import { pollGuildFeed, publishPost } from '../services/websiteFeed.js';
 import { MessageError, sendToChannel } from '../services/messages.js';
 import * as featureView from './renderFeatures.js';
+import * as scannerModule from '../services/scanner.js';
 
 const SESSION_MS = 7 * 86_400_000;
 const SESSION_REFRESH_MS = 86_400_000;
@@ -509,9 +511,6 @@ export function startDashboard(client) {
     logout(req, res);
   });
 
-  const INVITE_BASE =
-    'https://discord.com/api/oauth2/authorize?client_id=1577699284395229266&permissions=1099511720982&scope=bot%20applications.commands';
-
   app.get('/guilds', requireSession, (req, res) => {
     res.send(render(
       view.guildPickerPage({
@@ -521,7 +520,7 @@ export function startDashboard(client) {
         licenses: Object.fromEntries(
           req.session.guilds.map((guild) => [guild.id, licenseState(client.store.getGuild(guild.id))]),
         ),
-        inviteBase: INVITE_BASE,
+        inviteBase: safeInviteUrl(),
         flash: flashOf(req),
       }), req),
     );
@@ -532,10 +531,34 @@ export function startDashboard(client) {
   // at /g/<id>. A redirect (not a second renderer) keeps one implementation.
   app.get('/dashboard', requireSession, (_req, res) => res.redirect('/guilds'));
 
+  app.get('/dashboard/:id/:page', requireSession, (req, res) => {
+    const guildId = req.params.id;
+    const page = String(req.params.page ?? '');
+    // Only the known feature pages, so this cannot be used to bounce a user
+    // anywhere. A path is not a URL, but a whitelist costs nothing.
+    const pages = new Set([
+      'activation', 'moderation', 'username', 'community', 'automations',
+      'modmail', 'website', 'scheduled', 'scan', 'send', 'logs', 'cases',
+    ]);
+    if (!/^\d{17,20}$/.test(guildId) || !pages.has(page)) return res.redirect('/guilds');
+    return res.redirect(`/g/${guildId}/${page}`);
+  });
+
   app.get('/dashboard/:id', requireSession, (req, res) => {
     const guildId = req.params.id;
     if (!/^\d{17,20}$/.test(guildId)) return res.redirect('/guilds');
     return res.redirect(`/g/${guildId}`);
+  });
+
+  // A visible explanation instead of a dead invite button when CLIENT_ID is not
+  // configured. This is a setup error, not a user error, so it is plain text.
+  app.get('/setup-error', (req, res) => {
+    res.status(503).send(render(
+      view.errorPage(
+        'The invite link is not configured',
+        'CLIENT_ID is missing from the server environment, so PRISM cannot build an invite link. Add CLIENT_ID to .env and restart, then try again.',
+      ), req),
+    );
   });
 
   app.get('/g/:id', requireSession, requireGuild, requireLicense, (req, res) => {
@@ -762,6 +785,129 @@ export function startDashboard(client) {
 
     client.store.touchGuild(req.guild.id);
     res.redirect(`/g/${req.guild.id}/community?ok=${encodeURIComponent('Community settings saved.')}`);
+  });
+
+  // ------------------------------------------------------------------- scan
+  //
+  // A scan is a suggestion, never a change. The page shows what was found and
+  // the owner applies the parts they want; applying writes through the same
+  // config the settings pages use.
+
+  app.get('/g/:id/scan', requireSession, requireGuild, requireLicense, (req, res) => {
+    res.send(render(
+      featureView.scanPage({
+        user: req.session,
+        guild: req.guild,
+        scan: req.config.scanned,
+        flash: flashOf(req),
+      }), req),
+    );
+  });
+
+  // Re-run the scan. Slow enough (AutoMod fetch) that the browser waits, which
+  // is fine for a form post; the result lands on the same page.
+  app.post('/g/:id/scan', requireSession, requireGuild, requireLicense, async (req, res) => {
+    const { scanGuild } = await import('../services/scanner.js');
+
+    try {
+      const summary = await scanGuild(req.guild, {
+        config: req.config,
+        clientUserId: client.user?.id ?? null,
+      });
+      client.store.saveScan(req.guild.id, summary, { by: req.session.userId });
+      res.redirect(
+        `/g/${req.guild.id}/scan?ok=${encodeURIComponent(
+          `Scan finished: ${summary.suggestions.length} suggestion(s), ${summary.warnings.length} warning(s).`,
+        )}`,
+      );
+    } catch (err) {
+      error('Dashboard scan failed', err);
+      res.redirect(`/g/${req.guild.id}/scan?err=${encodeURIComponent('The scan could not finish. Try again in a moment.')}`);
+    }
+  });
+
+  // Apply one suggestion, or every one. A field is only written when it is on
+  // the scanner's whitelist and the target still exists in the guild, so a
+  // stale scan cannot write a channel id that was deleted since.
+  app.post('/g/:id/scan/apply', requireSession, requireGuild, requireLicense, (req, res) => {
+    const { isScannable, writePath } = scannerModule;
+    const applyAll = bool(req.body, 'applyAll');
+    const field = str(req.body, 'field');
+
+    const scanned = req.config.scanned;
+    if (!scanned || !Array.isArray(scanned.suggestions) || !scanned.suggestions.length) {
+      return res.redirect(`/g/${req.guild.id}/scan?err=${encodeURIComponent('There is nothing to apply. Run a scan first.')}`);
+    }
+
+    const pending = scanned.suggestions.filter((entry) => !entry.applied);
+    const chosen = applyAll ? pending : pending.filter((entry) => entry.field === field);
+
+    if (!chosen.length) {
+      return res.redirect(`/g/${req.guild.id}/scan?err=${encodeURIComponent('That suggestion has already been applied.')}`);
+    }
+
+    let applied = 0;
+    const skipped = [];
+
+    for (const suggestion of chosen) {
+      if (!isScannable(suggestion.field)) {
+        skipped.push(suggestion.field);
+        continue;
+      }
+
+      const value = suggestion.value;
+
+      // Re-check against the live guild. A scan can be days old.
+      if (suggestion.kind === 'channel' && !req.guild.channels.cache.has(String(value))) {
+        skipped.push(suggestion.field);
+        continue;
+      }
+      if (suggestion.kind === 'category') {
+        const category = req.guild.channels.cache.get(String(value));
+        if (!category || category.type !== ChannelType.GuildCategory) {
+          skipped.push(suggestion.field);
+          continue;
+        }
+      }
+      if (suggestion.kind === 'role' && !req.guild.roles.cache.has(String(value))) {
+        skipped.push(suggestion.field);
+        continue;
+      }
+      if (suggestion.kind === 'roleList') {
+        const ids = (Array.isArray(value) ? value : [value]).filter((id) => req.guild.roles.cache.has(String(id)));
+        if (!ids.length) {
+          skipped.push(suggestion.field);
+          continue;
+        }
+        writePath(req.config, suggestion.field, ids);
+        client.store.markSuggestionApplied(req.guild.id, suggestion.field);
+        applied += 1;
+        continue;
+      }
+
+      if (suggestion.kind === 'info') {
+        // Informational entries carry no setting; mark them read.
+        client.store.markSuggestionApplied(req.guild.id, suggestion.field);
+        continue;
+      }
+
+      if (writePath(req.config, suggestion.field, value)) {
+        client.store.markSuggestionApplied(req.guild.id, suggestion.field);
+        applied += 1;
+      } else {
+        skipped.push(suggestion.field);
+      }
+    }
+
+    client.store.touchGuild(req.guild.id);
+
+    const message = applied
+      ? `Applied ${applied} setting${applied === 1 ? '' : 's'}${skipped.length ? `, skipped ${skipped.length} that no longer exist` : ''}.`
+      : 'Nothing could be applied: those channels or roles no longer exist. Run the scan again.';
+
+    return res.redirect(
+      `/g/${req.guild.id}/scan?${applied ? 'ok' : 'err'}=${encodeURIComponent(message)}`,
+    );
   });
 
   // Post the ticket panel to a chosen channel from the dashboard.

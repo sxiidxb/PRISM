@@ -3,6 +3,7 @@ import config from './config.js';
 import caseCommand from './case.js';
 import report from './report.js';
 import scan from './scan.js';
+import serverScan from './serverScan.js';
 import stats from './stats.js';
 import { utilityCommands } from './utility.js';
 import { modCommands } from './modtools.js';
@@ -23,6 +24,7 @@ export const commands = [
   caseCommand,
   report,
   scan,
+  serverScan,
   stats,
   ...messageCommands,
   ...modmailCommands,

@@ -20,6 +20,14 @@ export const env = {
   dashboardHost,
   dashboardBaseUrl:
     process.env.DASHBOARD_BASE_URL?.trim().replace(/\/$/, '') || `http://${dashboardHost}:${dashboardPort}`,
+  // The exact address Discord sends the browser back to. Defaults to
+  // DASHBOARD_BASE_URL/callback but can be set on its own when a proxy, a
+  // custom domain or a path prefix makes the two differ.
+  redirectUri: process.env.REDIRECT_URI?.trim() || '',
+  // Secret used to sign the session cookie. Optional: the in-memory session
+  // store is already keyed by a random id, so this only matters when sessions
+  // need to survive a restart on a platform without sticky memory.
+  sessionSecret: process.env.SESSION_SECRET?.trim() || '',
 };
 
 export function assertEnv() {

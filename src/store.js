@@ -134,6 +134,19 @@ export const DEFAULT_GUILD_CONFIG = Object.freeze({
   // replaces the old sticky instead of leaving a duplicate behind.
   stickyMessages: {},
 
+  // The most recent server scan. Suggestions are held here until an owner
+  // applies them, so a re-run never silently changes settings.
+  scanned: {
+    autoModPresent: false,
+    at: null,
+    by: null,
+    version: null,
+    summary: null,
+    suggestions: [],
+    warnings: [],
+    applied: [],
+  },
+
   // ModMail. Off until a manager turns it on, because it reads DMs.
   modmail: {
     enabled: false,
@@ -373,6 +386,53 @@ export class Store {
 
   allGuildIds() {
     return Object.keys(this.data.guilds);
+  }
+
+  // ------------------------------------------------------------------ scans
+  /**
+   * Record a scan result on the guild config. The raw channel and role summary
+   * is kept because the dashboard shows it; suggestions are separate so an
+   * owner can accept some and ignore the rest.
+   */
+  saveScan(guildId, summary, { by = null } = {}) {
+    const config = this.getGuild(guildId);
+    config.scanned = {
+      autoModPresent: Boolean(summary.autoMod?.rules?.length),
+      at: summary.scannedAt ?? Date.now(),
+      by,
+      version: summary.version ?? null,
+      summary: {
+        guildName: summary.guildName ?? null,
+        tookMs: summary.tookMs ?? null,
+        counts: summary.counts ?? {},
+        autoMod: summary.autoMod ?? { supported: false, rules: [] },
+        hierarchy: summary.hierarchy ?? null,
+        roles: summary.roles ?? null,
+        warnings: summary.warnings ?? [],
+      },
+      suggestions: (summary.suggestions ?? []).map((entry) => ({ ...entry, applied: false })),
+      warnings: summary.warnings ?? [],
+      applied: [],
+    };
+    config.updatedAt = Date.now();
+    this.touch('guilds');
+    return config.scanned;
+  }
+
+  /** Mark one suggestion as applied, so a re-run does not offer it again. */
+  markSuggestionApplied(guildId, field) {
+    const config = this.getGuild(guildId);
+    const scanned = config.scanned;
+    if (!scanned) return null;
+
+    const suggestion = (scanned.suggestions ?? []).find((entry) => entry.field === field && !entry.applied);
+    if (!suggestion) return null;
+
+    suggestion.applied = true;
+    scanned.applied = [...(scanned.applied ?? []), { field, value: suggestion.value, at: Date.now() }];
+    config.updatedAt = Date.now();
+    this.touch('guilds');
+    return suggestion;
   }
 
   // ----------------------------------------------------------------- cases

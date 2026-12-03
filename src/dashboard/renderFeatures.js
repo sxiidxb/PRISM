@@ -12,7 +12,8 @@ const bool = (value) => Boolean(value);
 
 /**
  * Discord's <t:...:R> markup only renders inside Discord, so a dashboard page
- * must format its own dates. Local time, unambiguous, with a countdown.
+ * must format its own dates. Local time, unambiguous, with a countdown for
+ * future events and "x ago" for past ones (a scan time is in the past).
  */
 function when(timestamp) {
   if (!timestamp) return '—';
@@ -24,15 +25,18 @@ function when(timestamp) {
     minute: '2-digit',
   });
   const diff = Math.round((timestamp - Date.now()) / 60_000);
-  const relative =
-    diff <= 0
-      ? 'due now'
-      : diff < 60
-        ? `in ${diff} min`
-        : diff < 1440
-          ? `in ${Math.round(diff / 60)} h`
-          : `in ${Math.round(diff / 1440)} d`;
-  return `${stamp} <span class="muted">(${relative})</span>`;
+  const span = (minutes) =>
+    minutes < 60
+      ? `${minutes} min`
+      : minutes < 1440
+        ? `${Math.round(minutes / 60)} h`
+        : `${Math.round(minutes / 1440)} d`;
+
+  if (diff <= 0) {
+    const past = Math.abs(diff);
+    return `${stamp} <span class="muted">(${past < 1 ? 'just now' : `${span(past)} ago`})</span>`;
+  }
+  return `${stamp} <span class="muted">(in ${span(diff)})</span>`;
 }
 
 function toggleValue(config, key) {
@@ -436,6 +440,119 @@ ${
   <p class="hint">Start one with <code>/giveaway</code>. Entries and winners are stored, so a restart keeps them.</p>
   <table><thead><tr><th>Prize</th><th>Ends</th><th>Entries</th><th>Winners</th><th></th></tr></thead>
   <tbody>${giveawayRows}</tbody></table>
+</section>`,
+  });
+}
+
+export function scanPage({ user, guild, scan, flash }) {
+  const hasScan = Boolean(scan?.at);
+  const suggestions = (scan?.suggestions ?? []).filter((entry) => !entry.applied);
+  const applied = (scan?.suggestions ?? []).filter((entry) => entry.applied);
+  const warnings = scan?.warnings ?? [];
+  const counts = scan?.summary?.counts ?? {};
+
+  const confidencePill = (value) =>
+    value === 'high'
+      ? '<span class="pill on">Strong</span>'
+      : '<span class="pill warn">Likely</span>';
+
+  const rows = suggestions.length
+    ? suggestions
+        .map(
+          (entry) => `<tr>
+        <td>${esc(entry.label)}</td>
+        <td>${esc(entry.valueName ?? String(entry.value))}</td>
+        <td>${confidencePill(entry.confidence)}</td>
+        <td><code>${esc(entry.field)}</code></td>
+        <td><form method="post" action="/g/${guild.id}/scan/apply">
+          <input type="hidden" name="_csrf" value="{{CSRF}}">
+          <input type="hidden" name="field" value="${esc(entry.field)}">
+          <button class="btn secondary" type="submit">Use this</button>
+        </form></td>
+      </tr>
+      <tr><td colspan="5" class="muted">${esc(entry.reason ?? '')}</td></tr>`,
+        )
+        .join('')
+    : `<tr><td colspan="5" class="muted">${
+        hasScan ? 'Every suggestion has been applied.' : 'No scan yet. Run one below.'
+      }</td></tr>`;
+
+  const appliedRows = applied.length
+    ? applied
+        .map((entry) => `<tr><td>${esc(entry.label)}</td><td>${esc(entry.valueName ?? String(entry.value))}</td></tr>`)
+        .join('')
+    : '<tr><td colspan="2" class="muted">Nothing applied yet.</td></tr>';
+
+  const autoMod = scan?.summary?.autoMod;
+  const autoModText = !autoMod?.supported
+    ? 'Discord AutoMod could not be read. The bot needs Manage Server to see it.'
+    : autoMod.rules?.length
+      ? `${autoMod.rules.length} native rule(s): ${autoMod.rules
+          .slice(0, 6)
+          .map((rule) => esc(rule.name))
+          .join(', ')}`
+      : 'No native Discord AutoMod rules in this server.';
+
+  return shell({
+    title: 'Server scan',
+    user,
+    body: `
+${nav(guild.id, 'scan')}
+<h1>Server scan</h1>
+<p class="sub">PRISM read what already exists in this server. Nothing changes until you press Use this.</p>
+${flashHtml(flash)}
+
+<section class="form">
+  <h2>What was found</h2>
+  <p class="hint">
+    ${hasScan ? `Last scanned ${when(scan.at)}${scan.by === 'system' ? ' automatically when PRISM joined' : ''}.` : 'This server has not been scanned yet.'}
+  </p>
+  <div class="row">
+    ${field('Text channels', `<input type="text" value="${esc(String(counts.textChannels ?? '—'))}" readonly>`)}
+    ${field('Voice channels', `<input type="text" value="${esc(String(counts.voiceChannels ?? '—'))}" readonly>`)}
+    ${field('Roles', `<input type="text" value="${esc(String(counts.roles ?? '—'))}" readonly>`)}
+  </div>
+  <p class="hint"><strong>Discord AutoMod:</strong> ${autoModText}</p>
+  ${
+    warnings.length
+      ? `<div class="banner bad">${warnings.map((line) => esc(line)).join('<br>')}</div>`
+      : ''
+  }
+  <form method="post" action="/g/${guild.id}/scan">
+    <input type="hidden" name="_csrf" value="{{CSRF}}">
+    <button class="btn" type="submit">${hasScan ? 'Scan again' : 'Scan this server'}</button>
+  </form>
+</section>
+
+<section class="form">
+  <h2>Suggested settings</h2>
+  <p class="hint">Each one fills a field that is currently empty. Apply what fits; ignore the rest.</p>
+  <table><thead><tr><th>Setting</th><th>Use</th><th>Confidence</th><th>Field</th><th></th></tr></thead>
+  <tbody>${rows}</tbody></table>
+  ${
+    suggestions.length
+      ? `<form method="post" action="/g/${guild.id}/scan/apply" style="margin-top:16px">
+          <input type="hidden" name="_csrf" value="{{CSRF}}">
+          <input type="hidden" name="applyAll" value="on">
+          <button class="btn" type="submit">Apply all ${suggestions.length}</button>
+        </form>`
+      : ''
+  }
+</section>
+
+<section class="form">
+  <h2>Already applied</h2>
+  <table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody>${appliedRows}</tbody></table>
+</section>
+
+<section class="form">
+  <h2>Where this stops</h2>
+  <p class="hint">
+    The scan reads channel names, topics, categories, roles and Discord's own AutoMod rules, because those live in your server.
+    Another bot's settings, like Carl-bot's automod words or Sapphire's log mapping, are kept in that bot's private database and
+    cannot be read by anyone else. If you are moving from one of them, this gets the structure right; their internal rules still
+    have to be redone once in PRISM.
+  </p>
 </section>`,
   });
 }

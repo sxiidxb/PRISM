@@ -160,6 +160,7 @@ function nav(guildId, active, { locked = false } = {}) {
         ['modmail', 'ModMail'],
         ['website', 'Website posts'],
         ['scheduled', 'Scheduled'],
+        ['scan', 'Server scan'],
         ['send', 'Send message'],
         ['logs', 'Logs'],
         ['cases', 'Cases'],
@@ -193,6 +194,13 @@ export function landingPage({ error, configured }) {
 }
 
 export function guildPickerPage({ user, guilds, botGuildIds, licenses = {}, flash, inviteBase }) {
+  // inviteBase is null when CLIENT_ID is not configured. Rendering an empty
+  // href would send people to the current page, so say what is wrong instead.
+  const inviteFor = (guildId) =>
+    inviteBase
+      ? `<a class="btn secondary" href="${esc(`${inviteBase}&guild_id=${guildId}&disable_guild_select=true`)}" target="_blank" rel="noopener noreferrer">Add PRISM</a>`
+      : '<a class="btn secondary" href="/setup-error">Add PRISM</a>';
+
   const cards = guilds.length
     ? guilds
         .map(
@@ -210,7 +218,7 @@ export function guildPickerPage({ user, guilds, botGuildIds, licenses = {}, flas
               }">${licenses[guild.id]?.active ? 'Active' : 'Waiting for owner'}</span>
               <a class="btn secondary" href="/g/${guild.id}">Manage</a>`
             : `<span class="pill warn">Not added</span>
-              <a class="btn secondary" href="${esc(inviteBase ?? '')}&guild_id=${guild.id}&disable_guild_select=true" target="_blank" rel="noopener noreferrer">Add PRISM</a>`
+              ${inviteFor(guild.id)}`
         }
       </div>`,
         )
@@ -224,6 +232,7 @@ export function guildPickerPage({ user, guilds, botGuildIds, licenses = {}, flas
 <h1>Choose a server</h1>
 <p class="sub">Settings apply instantly and do not need a restart. Servers without PRISM get an Add button; once it is in, the same button becomes Manage.</p>
 ${flashHtml(flash)}
+${inviteBase ? '' : '<div class="banner bad">CLIENT_ID is not set, so PRISM cannot build an invite link. Add it to .env and restart.</div>'}
 <div class="grid">${cards}</div>`,
   });
 }
@@ -253,6 +262,9 @@ export function overviewPage({ user, guild, config, stats, flash, license }) {
   if (!guild.members.me?.permissions.has('BanMembers')) warnings.push('PRISM is missing Ban Members.');
   if (!guild.members.me?.permissions.has('ManageMessages')) warnings.push('PRISM is missing Manage Messages.');
 
+  // A scan that was never applied is the most useful next step after joining.
+  const pendingScan = (config.scanned?.suggestions ?? []).filter((entry) => !entry.applied).length;
+
   return shell({
     title: guild.name,
     user,
@@ -275,6 +287,15 @@ ${warnings.length ? `<div class="banner bad"><strong>Needs attention</strong><br
 </div>
 <h2 style="margin-top:26px">Modules</h2>
 <div class="grid" style="margin-top:10px">${modules}</div>
+${
+  pendingScan
+    ? `<div class="banner info" style="margin-top:26px">
+        <strong>${pendingScan} setting${pendingScan === 1 ? '' : 's'} found in your server.</strong>
+        PRISM read your channels and roles and has suggestions ready.
+        <a href="/g/${guild.id}/scan">Review them</a>.
+      </div>`
+    : ''
+}
 <h2 style="margin-top:26px">Cases by severity</h2>
 <div class="card" style="margin-top:10px"><table><thead><tr><th>Severity</th><th>Count</th></tr></thead><tbody>${severityRows}</tbody></table></div>`,
   });

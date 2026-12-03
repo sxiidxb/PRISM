@@ -87,7 +87,11 @@ export async function onInteractionCreate(client, interaction) {
   if (!command) return;
 
   // Owner commands act on the bot itself, so they keep working everywhere.
-  const isOwnerCommand = interaction.commandName.startsWith('prism-');
+  // The list is explicit: a prefix test would also catch `/prism-scan` and
+  // `/prism-help`, which are ordinary server commands that still need an
+  // activated server.
+  const OWNER_COMMANDS = new Set(['prism-activate', 'prism-deactivate', 'prism-stats', 'prism-leave']);
+  const isOwnerCommand = OWNER_COMMANDS.has(interaction.commandName);
   if (!owner && !isOwnerCommand && interaction.guildId) {
     const config = client.store.getGuild(interaction.guildId);
     if (!licenseState(config).active) {
