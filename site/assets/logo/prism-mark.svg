@@ -1,48 +1,49 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="PRISM">
   <defs>
-    <!-- One continuous spectrum across the whole gem (userSpaceOnUse), so the
-         facets read as cut glass instead of separate colour swatches. -->
-    <linearGradient id="glass" gradientUnits="userSpaceOnUse" x1="40" y1="24" x2="216" y2="236">
-      <stop offset="0" stop-color="#3fc6ff"/>
-      <stop offset="0.22" stop-color="#5f8dff"/>
-      <stop offset="0.46" stop-color="#9166ff"/>
-      <stop offset="0.68" stop-color="#e05ce8"/>
-      <stop offset="0.86" stop-color="#ff6f92"/>
-      <stop offset="1" stop-color="#ffab55"/>
+    <!-- Soft luminous spectrum, lit from the top left. Low saturation and high
+         brightness so it reads as polished glass, not as a colour chart. -->
+    <linearGradient id="body" gradientUnits="userSpaceOnUse" x1="20" y1="6" x2="224" y2="250">
+      <stop offset="0" stop-color="#86d8ff"/>
+      <stop offset="0.22" stop-color="#95b3ff"/>
+      <stop offset="0.46" stop-color="#b79aff"/>
+      <stop offset="0.66" stop-color="#dda2f0"/>
+      <stop offset="0.84" stop-color="#ffa9c4"/>
+      <stop offset="1" stop-color="#ffcda2"/>
     </linearGradient>
 
-    <!-- gloss across the top face only -->
-    <linearGradient id="gloss" gradientUnits="userSpaceOnUse" x1="96" y1="30" x2="150" y2="112">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.85"/>
+    <!-- Window light across the top face. -->
+    <linearGradient id="sheen" gradientUnits="userSpaceOnUse" x1="52" y1="10" x2="176" y2="128">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.75"/>
+      <stop offset="0.55" stop-color="#ffffff" stop-opacity="0.16"/>
       <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
     </linearGradient>
 
-    <clipPath id="shape">
-      <path d="M128 32 L214 82 V174 L128 224 L42 174 V82 Z"/>
+    <!-- Light bouncing back up into the lower edge, the way real glass does. -->
+    <linearGradient id="bounce" gradientUnits="userSpaceOnUse" x1="128" y1="150" x2="128" y2="248">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.30"/>
+    </linearGradient>
+
+    <clipPath id="clip">
+      <path d="M119.3 17.0 Q128.0 12.0 136.7 17.0 L219.8 65.0 Q228.5 70.0 228.5 80.0 L228.5 176.0 Q228.5 186.0 219.8 191.0 L136.7 239.0 Q128.0 244.0 119.3 239.0 L36.2 191.0 Q27.5 186.0 27.5 176.0 L27.5 80.0 Q27.5 70.0 36.2 65.0 Z"/>
     </clipPath>
   </defs>
 
-  <g clip-path="url(#shape)">
-    <path d="M128 32 L214 82 V174 L128 224 L42 174 V82 Z" fill="url(#glass)"/>
+  <path d="M119.3 17.0 Q128.0 12.0 136.7 17.0 L219.8 65.0 Q228.5 70.0 228.5 80.0 L228.5 176.0 Q228.5 186.0 219.8 191.0 L136.7 239.0 Q128.0 244.0 119.3 239.0 L36.2 191.0 Q27.5 186.0 27.5 176.0 L27.5 80.0 Q27.5 70.0 36.2 65.0 Z"
+        fill="url(#body)"/>
 
-    <!-- top face catches the light; right face falls into shade -->
-    <path d="M128 32 L214 82 L128 132 L42 82 Z" fill="#ffffff" opacity="0.14"/>
-    <path d="M214 82 L128 132 V224 L214 174 Z" fill="#1b0f47" opacity="0.18"/>
+  <g clip-path="url(#clip)">
+    <!-- Faces are separated by tone, never by drawn lines. -->
+    <path d="M128 12 L228.5 70 L128 128 L27.5 70 Z" fill="#ffffff" opacity="0.26"/>
+    <path d="M27.5 70 L128 128 V244 L27.5 186 Z" fill="#ffffff" opacity="0.07"/>
+    <path d="M228.5 70 L128 128 V244 L228.5 186 Z" fill="#4a2a86" opacity="0.13"/>
 
-    <!-- gloss on the top face -->
-    <path d="M128 32 L214 82 L128 132 L42 82 Z" fill="url(#gloss)" opacity="0.55"/>
+    <path d="M128 12 L228.5 70 L128 128 L27.5 70 Z" fill="url(#sheen)"/>
+    <path d="M27.5 70 L128 128 V244 L27.5 186 Z" fill="url(#bounce)"/>
 
-    <!-- cut edges -->
-    <g fill="none" stroke="#ffffff" stroke-opacity="0.55" stroke-width="2" stroke-linejoin="round">
-      <path d="M128 32 L128 224"/>
-      <path d="M42 82 L128 132 L214 82"/>
-    </g>
-
-    <!-- inner cube: one clean V, quiet -->
-    <path d="M128 132 V180 M128 180 L84 155 M128 180 L172 155"
-          fill="none" stroke="#ffffff" stroke-opacity="0.42" stroke-width="1.8" stroke-linecap="round"/>
+    <!-- Edge tone, clipped so it hugs the boundary from the inside. It keeps the
+         shape from washing out at 16px and is invisible at display sizes. -->
+    <path d="M119.3 17.0 Q128.0 12.0 136.7 17.0 L219.8 65.0 Q228.5 70.0 228.5 80.0 L228.5 176.0 Q228.5 186.0 219.8 191.0 L136.7 239.0 Q128.0 244.0 119.3 239.0 L36.2 191.0 Q27.5 186.0 27.5 176.0 L27.5 80.0 Q27.5 70.0 36.2 65.0 Z"
+          fill="none" stroke="#4a2a86" stroke-opacity="0.12" stroke-width="7"/>
   </g>
-
-  <path d="M128 32 L214 82 V174 L128 224 L42 174 V82 Z"
-        fill="none" stroke="#ffffff" stroke-opacity="0.9" stroke-width="3" stroke-linejoin="round"/>
 </svg>

@@ -626,6 +626,23 @@ export function startDashboard(client) {
     );
   });
 
+  app.post('/g/:id/cases/:caseId/delete', requireSession, requireGuild, (req, res) => {
+    // Deleting a record is a privacy right, so it is not gated behind a licence.
+    const removed = client.store.deleteCase(req.guild.id, req.params.caseId);
+    if (removed) {
+      client.store.addAudit({
+        actorId: req.session.userId,
+        actorTag: req.session.username,
+        action: 'case-delete',
+        guildId: req.guild.id,
+        detail: `case #${Number(req.params.caseId)}`,
+      });
+    }
+    const key = removed ? 'ok' : 'err';
+    const message = removed ? 'Case deleted.' : 'That case no longer exists.';
+    res.redirect(`/g/${req.guild.id}/cases?${key}=${encodeURIComponent(message)}`);
+  });
+
   // ---------------------------------------------------------------- owner admin
   app.get('/admin', requireSession, requireOwner, (req, res) => {
     const guilds = [...client.guilds.cache.values()]

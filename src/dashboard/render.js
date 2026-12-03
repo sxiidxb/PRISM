@@ -42,6 +42,7 @@ main{max-width:1080px;margin:0 auto;padding:32px 22px 64px}
 .btn:hover{text-decoration:none;filter:brightness(1.05)}
 .btn.secondary{background:transparent;color:var(--text);border:1px solid var(--line)}
 .btn.danger{background:#3a1d1d;color:#ffb3b3;border:1px solid #5b2a2a}
+.btn.small{padding:6px 14px;font-size:12px;font-weight:600;border-radius:8px;white-space:nowrap}
 h1{font-size:26px;margin:0 0 6px}
 h2{font-size:17px;margin:0 0 4px}
 p.sub{color:var(--muted);margin:0 0 24px}
@@ -76,6 +77,7 @@ input[type=checkbox]{accent-color:var(--green);width:16px;height:16px;margin-rig
 .banner.bad{background:#2b1616;border-color:#5b2a2a;color:#ffc4c4}
 .banner.info{background:#1b1a26;border-color:#31304a;color:#cfcdf2}
 table{width:100%;border-collapse:collapse;font-size:14px}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
 th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
 th{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.06em}
 code{background:#171210;border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:13px}
@@ -579,10 +581,13 @@ export function casesPage({ user, guild, cases, filter, flash }) {
         <td class="sev-${esc(entry.severity)}">${esc(entry.severity)}</td>
         <td>${esc(entry.action)}</td>
         <td>${esc(entry.label ?? '')}</td>
+        <td><form method="post" action="/g/${guild.id}/cases/${entry.id}/delete">
+          <input type="hidden" name="_csrf" value="{{CSRF}}">
+          <button class="btn danger small" type="submit" aria-label="Delete case #${entry.id}">Delete</button></form></td>
       </tr>`,
         )
         .join('')
-    : '<tr><td colspan="7" class="muted">No cases yet.</td></tr>';
+    : '<tr><td colspan="8" class="muted">No cases yet.</td></tr>';
 
   const filters = [
     ['', 'All'],
@@ -604,10 +609,10 @@ export function casesPage({ user, guild, cases, filter, flash }) {
     body: `
 ${nav(guild.id, 'cases')}
 <h1>Cases</h1>
-<p class="sub">Last 50 recorded actions.</p>
+<p class="sub">Last 50 recorded actions. Deleting a case removes it for good, as promised in the privacy policy.</p>
 ${flashHtml(flash)}
 <div style="display:flex;gap:8px;margin-bottom:14px">${filters}</div>
-<div class="card"><table><thead><tr><th>#</th><th>When (UTC)</th><th>Type</th><th>User</th><th>Severity</th><th>Action</th><th>Reason</th></tr></thead><tbody>${rows}</tbody></table></div>`,
+<div class="card"><div class="scroll"><table><thead><tr><th>#</th><th>When (UTC)</th><th>Type</th><th>User</th><th>Severity</th><th>Action</th><th>Reason</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div>`,
   });
 }
 

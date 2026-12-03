@@ -233,6 +233,53 @@ export class Store {
     return this.data.cases.find((entry) => entry.guildId === guildId && entry.id === Number(id));
   }
 
+  /** Remove one case. Scoped to the guild so an id from another server cannot be used. */
+  deleteCase(guildId, id) {
+    const index = this.data.cases.findIndex(
+      (entry) => entry.guildId === guildId && entry.id === Number(id),
+    );
+    if (index === -1) return false;
+    this.data.cases.splice(index, 1);
+    this.save();
+    return true;
+  }
+
+  /**
+   * Delete everything we hold for a guild: settings, cases, levels and open
+   * requests. Called when the bot is removed from a server, because that is what
+   * the privacy policy promises. Purchased licence keys are kept as accounting
+   * records, with no message or member data attached.
+   */
+  purgeGuild(guildId) {
+    const hadGuild = Boolean(this.data.guilds[guildId]);
+    const cases = this.data.cases.length;
+    this.data.cases = this.data.cases.filter((entry) => entry.guildId !== guildId);
+    const requests = this.data.requests.length;
+    this.data.requests = this.data.requests.filter((entry) => entry.guildId !== guildId);
+    const audit = this.data.audit.length;
+    // Audit rows are keyed to the guild and name its staff, so they go too. One
+    // new row records the purge itself, which keeps an operator trail without
+    // keeping any of the server's content.
+    this.data.audit = this.data.audit.filter((entry) => entry.guildId !== guildId);
+    delete this.data.guilds[guildId];
+    delete this.data.levels[guildId];
+    const removed = {
+      guild: hadGuild,
+      cases: cases - this.data.cases.length,
+      requests: requests - this.data.requests.length,
+      audit: audit - this.data.audit.length,
+    };
+    this.addAudit({
+      actorId: 'system',
+      actorTag: 'PRISM',
+      action: 'purge',
+      guildId: null,
+      detail: `Removed from a server: ${removed.cases} case(s), ${removed.requests} request(s) deleted.`,
+    });
+    this.save();
+    return removed;
+  }
+
   stats(guildId, sinceMs) {
     const cases = this.data.cases.filter((c) => c.guildId === guildId && c.createdAt >= sinceMs);
     const bySeverity = { critical: 0, high: 0, medium: 0, low: 0 };

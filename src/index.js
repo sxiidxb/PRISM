@@ -93,6 +93,20 @@ client.on(Events.InteractionCreate, (interaction) => {
   onInteractionCreate(client, interaction).catch((err) => error('Interaction handler failed', err));
 });
 
+client.on(Events.GuildDelete, (guild) => {
+  // Discord only emits this when the bot is actually removed or the server is
+  // deleted; a temporary outage fires GuildUnavailable instead. So we delete
+  // everything held for that server, which is what the privacy policy promises.
+  try {
+    const result = client.store.purgeGuild(guild.id);
+    log(
+      `Removed from guild ${guild.id}: purged ${result.cases} case(s) and ${result.requests} request(s).`,
+    );
+  } catch (err) {
+    error(`Could not purge data for guild ${guild.id}`, err);
+  }
+});
+
 client.on(Events.Error, (err) => error('Discord client error', err));
 client.on(Events.Warn, (message) => warn(message));
 

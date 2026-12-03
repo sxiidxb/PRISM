@@ -31,7 +31,22 @@ const pages = {
   usernamePage: view.usernamePage({ user, guild, config }),
   communityPage: view.communityPage({ user, guild, config, channels: [], roles: [] }),
   logsPage: view.logsPage({ user, guild, config, channels: [] }),
-  casesPage: view.casesPage({ user, guild, cases: [] }),
+  casesPage: view.casesPage({
+    user,
+    guild,
+    cases: [
+      {
+        id: 7,
+        createdAt: Date.now(),
+        type: 'automod',
+        userId: '123456789012345678',
+        severity: 'high',
+        action: 'timeout',
+        label: '<script>alert(1)</script>',
+      },
+    ],
+    filter: '',
+  }),
   modulesPage: license.modulesPage({ user, guild, config, license: licenseState }),
   activationPage: license.activationPage({ user, guild, config, license: licenseState }),
   adminPage: license.adminPage({
