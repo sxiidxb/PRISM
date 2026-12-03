@@ -13,6 +13,9 @@ export const env = {
   ownerId: process.env.OWNER_DISCORD_ID?.trim() || '1052909930073567232',
   dataDir,
   dataFile: path.resolve(dataDir, 'prism.json'),
+  // When set, all state lives in PostgreSQL instead of the JSON file. Empty
+  // means the file backend stays in charge, which is the current deployment.
+  databaseUrl: process.env.DATABASE_URL?.trim() || '',
   dashboardPort,
   dashboardHost,
   dashboardBaseUrl:

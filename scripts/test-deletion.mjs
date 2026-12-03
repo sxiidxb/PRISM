@@ -35,6 +35,23 @@ try {
   assert.equal(store.deleteCase('111', a.id), false, 'second delete is a no-op');
 
   // --- guild purge
+  // Give the guild content in every collection, so the purge is proven to reach
+  // the ones added for tickets, schedules and giveaways.
+  store.addTicket({ guildId: '111', channelId: 'c-purge', userId: '1', userTag: 'a#1', number: 1 });
+  store.addTask({ guildId: '111', kind: 'announcement', runAt: Date.now(), channelId: 'c1', payload: {} });
+  store.addGiveaway({
+    guildId: '111',
+    channelId: 'c1',
+    messageId: 'm1',
+    prize: 'x',
+    endsAt: Date.now(),
+    winners: 1,
+    hostId: '1',
+  });
+  store.saveWebsitePost({ guildId: '111', externalId: 'e1', messageId: 'm1', channelId: 'c1' });
+  const purgeTicket = store.findTicketByChannel('c-purge');
+  assert.ok(purgeTicket, 'purge fixture ticket exists');
+
   const result = store.purgeGuild('111');
   assert.equal(result.guild, true, 'guild config was removed');
   assert.equal(result.cases, 1, 'one remaining case purged');
@@ -45,6 +62,10 @@ try {
   assert.equal(store.data.levels['111'], undefined, 'levels gone');
   assert.equal(store.listCases('111').length, 0, 'no cases left for purged guild');
   assert.equal(store.listRequests({ status: 'pending' }).length, 0, 'no requests left');
+  assert.equal(store.listTickets('111').length, 0, 'no tickets left');
+  assert.equal(store.listTasks('111').length, 0, 'no scheduled tasks left');
+  assert.equal(store.listGiveaways('111').length, 0, 'no giveaways left');
+  assert.equal(store.listWebsitePosts('111').length, 0, 'no synced posts left');
 
   // The other guild keeps everything.
   assert.ok(store.data.guilds['222'], 'other guild config untouched');

@@ -30,7 +30,7 @@ const pages = {
   }),
   moderationPage: view.moderationPage({ user, guild, config, channels: [], roles: [] }),
   usernamePage: view.usernamePage({ user, guild, config }),
-  communityPage: view.communityPage({ user, guild, config, channels: [], roles: [] }),
+  communityPage: view.communityPage({ user, guild, config, channels: [], categories: [], roles: [] }),
   logsPage: view.logsPage({ user, guild, config, channels: [] }),
   casesPage: view.casesPage({
     user,
@@ -58,6 +58,18 @@ const pages = {
   modmailPage: features.modmailPage({ user, guild, config, channels: [], roles: [], threads: [] }),
   websitePage: features.websitePage({ user, guild, config, channels: [], posts: [], siteBase: 'https://dashboard.example' }),
   sendPage: features.sendPage({ user, guild, config, channels: [] }),
+  scheduledPage: features.scheduledPage({
+    user,
+    guild,
+    config,
+    channels: [{ id: '111111111111111111', name: '#general' }],
+    tasks: [
+      { id: 1, kind: 'announcement', status: 'pending', runAt: Date.now() + 3_600_000, channelId: '111111111111111111', payload: { text: 'Later' }, repeats: null },
+    ],
+    giveaways: [
+      { id: 1, prize: 'Nitro', status: 'running', endsAt: Date.now() + 3_600_000, entries: ['a', 'b'], winnerIds: [] },
+    ],
+  }),
   errorPage: view.errorPage('Not found', 'That page does not exist.'),
 };
 

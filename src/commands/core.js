@@ -19,7 +19,7 @@ const SUPPORT_SERVER = 'https://discord.gg/wRyCRF75At';
 const SITE = 'https://prismbot.cc.cd';
 
 const dashboardUrl = (guildId) =>
-  guildId ? `${env.dashboardBaseUrl}/g/${guildId}` : `${env.dashboardBaseUrl}/guilds`;
+  guildId ? `${env.dashboardBaseUrl}/dashboard/${guildId}` : `${env.dashboardBaseUrl}/dashboard`;
 
 const row = (...buttons) => new ActionRowBuilder().addComponents(...buttons);
 

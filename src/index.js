@@ -25,6 +25,7 @@ import {
   tickVoiceXp,
 } from './automation/message.js';
 import { startFeedPoller, startPurgeWorker } from './services/feedPoller.js';
+import { startScheduler } from './services/scheduler.js';
 
 assertEnv();
 
@@ -38,12 +39,19 @@ const client = new Client({
   partials: [Partials.Channel, Partials.Message, Partials.GuildMember],
 });
 
-client.store = new Store(env.dataFile).load();
+try {
+  client.store = await new Store(env.dataFile, { databaseUrl: env.databaseUrl }).loadAsync();
+} catch (err) {
+  // The store refuses to start when a configured database is unreachable,
+  // because starting empty would let the first save overwrite real data.
+  error('Could not open saved state, so PRISM cannot start.', err.message);
+  process.exit(1);
+}
 client.raid = new RaidTracker();
 
 client.once(Events.ClientReady, async (ready) => {
   log(`Logged in as ${ready.user.tag} — serving ${ready.guilds.cache.size} guild(s).`);
-  log(`Data file: ${env.dataFile}`);
+  log(`State: ${client.store.backend.describe()}`);
 
   if (!client.options.intents.has(GatewayIntentBits.MessageContent)) {
     warn(
@@ -82,6 +90,7 @@ client.once(Events.ClientReady, async (ready) => {
     startFeedPoller(client),
     startPurgeWorker(client),
     startBumpReminder(client)?.stop,
+    startScheduler(client),
   ].filter(Boolean);
   client.voiceXp = tickVoiceXp(client);
 });
@@ -164,7 +173,7 @@ async function shutdown(signal) {
   }
   clearInterval(client.voiceXp);
   try {
-    await client.store.flush();
+    await client.store.close();
   } catch (err) {
     error('Failed to save data during shutdown', err.message);
   }

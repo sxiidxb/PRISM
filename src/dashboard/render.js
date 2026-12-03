@@ -159,6 +159,7 @@ function nav(guildId, active, { locked = false } = {}) {
         ['automations', 'Automations'],
         ['modmail', 'ModMail'],
         ['website', 'Website posts'],
+        ['scheduled', 'Scheduled'],
         ['send', 'Send message'],
         ['logs', 'Logs'],
         ['cases', 'Cases'],
@@ -480,8 +481,9 @@ ${test}
   });
 }
 
-export function communityPage({ user, guild, config, channels, roles, flash }) {
+export function communityPage({ user, guild, config, channels, categories = [], roles, flash }) {
   const responders = config.autoresponders ?? [];
+  const tickets = config.tickets ?? {};
   return shell({
     title: 'Community',
     user,
@@ -520,6 +522,21 @@ ${flashHtml(flash)}
     ${field('Panel message', `<textarea name="verificationMessage">${esc(config.verification.message)}</textarea>`)}
   </section>
 
+  <section class="form">
+    <h2>Support tickets</h2>
+    <p class="hint">Members press a button and get a private channel with your staff. Each ticket is saved, so a restart never loses one.</p>
+    ${
+      config.modules?.desk
+        ? ''
+        : '<p class="hint" style="color:var(--warn,#ffc857)">Tickets are switched off. Turn on Desk under Modules, or the button will do nothing.</p>'
+    }
+    <div class="row">
+      ${field('Staff role', `<select name="ticketStaffRoleId"><option value="">— none —</option>${optionList(roles, tickets.staffRoleId)}</select>`, 'Who can see every ticket.')}
+      ${field('Category', `<select name="ticketCategoryId"><option value="">— server root —</option>${optionList(categories, tickets.categoryId)}</select>`, 'Where ticket channels appear.')}
+    </div>
+    ${field('Transcript channel', `<select name="ticketLogChannelId"><option value="">— none —</option>${optionList(channels, tickets.logChannelId)}</select>`, 'Closed tickets send an HTML transcript here, then the channel is removed.')}
+  </section>
+
   <div class="actions"><button class="btn" type="submit">Save community settings</button></div>
 </form>
 
@@ -529,6 +546,18 @@ ${flashHtml(flash)}
   <form method="post" action="/g/${guild.id}/verify/send">
     <input type="hidden" name="_csrf" value="{{CSRF}}">
     <button class="btn secondary" type="submit">Post verification panel</button>
+  </form>
+</section>
+
+<section class="form">
+  <h2>Ticket panel</h2>
+  <p class="hint">Save the ticket settings above first, then post the button members press to open a ticket.</p>
+  <form method="post" action="/g/${guild.id}/tickets/panel">
+    <input type="hidden" name="_csrf" value="{{CSRF}}">
+    <div class="row">
+      ${field('Channel', `<select name="panelChannelId"><option value="">— pick a channel —</option>${optionList(channels, '')}</select>`)}
+    </div>
+    <button class="btn secondary" type="submit">Post ticket panel</button>
   </form>
 </section>
 

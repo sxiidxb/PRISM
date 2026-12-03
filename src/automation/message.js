@@ -11,6 +11,7 @@
 import { EmbedBuilder, PermissionFlagsBits } from 'discord.js';
 import { licenseState } from '../licensing.js';
 import { error as logError } from '../util/log.js';
+import { isBypassed } from './config.js';
 
 const COLORS = { prism: 0x2fe06b, warn: 0xffc857, bad: 0xff6b6b };
 
@@ -68,11 +69,28 @@ async function warnMember(message, text) {
 export async function runMessageAutomations(client, message, config) {
   if (!licenseState(config).active) return false;
 
+  // Staff and trusted channels are never touched. This runs before every filter
+  // so a bypass cannot be defeated by a filter that happens to fire first.
+  if (isBypassed(config, message.member, message.channelId)) return false;
+
   const automations = config.automations ?? {};
   const content = message.content ?? '';
   const now = Date.now();
   const guildKey = message.guildId;
   const userKey = `${guildKey}:${message.author.id}`;
+
+  // --- media-only channel: keep text chatter out, leave images and links alone
+  if (config.automod?.mediaOnlyChannelIds?.includes(message.channelId)) {
+    const hasMedia =
+      message.attachments.size > 0 ||
+      message.embeds.length > 0 ||
+      /https?:\/\/\S+/i.test(content);
+    if (!hasMedia) {
+      await message.delete().catch(() => {});
+      await warnMember(message, 'This channel is for images and links only.');
+      return true;
+    }
+  }
 
   // --- duplicate spam: the same text three times in a minute
   if (automations.duplicate?.enabled && content.trim().length > 3) {
@@ -154,8 +172,6 @@ export async function runMessageAutomations(client, message, config) {
 }
 
 /** Sticky messages: repost after N messages, keeping the channel tidy. */
-const stickyTimers = new Map();
-
 export async function handleSticky(client, message, config) {
   const sticky = config.automations?.sticky;
   if (!sticky?.enabled || !sticky.message) return;
@@ -167,19 +183,23 @@ export async function handleSticky(client, message, config) {
   if (count < (sticky.every ?? 8)) return;
 
   windows.delete(`${key}:sticky`);
-  clearTimeout(stickyTimers.get(key));
 
   const embed = new EmbedBuilder().setColor(COLORS.prism).setDescription(sticky.message.slice(0, 4000));
   const sent = await safeSend(message.channel, { embeds: [embed] });
   if (!sent) return;
 
-  // Replace the previous sticky so the channel does not fill up.
-  const previous = stickyTimers.get(`msg:${key}`);
+  // Replace the previous sticky so the channel does not fill up. The id lives in
+  // the guild config, so this still works after a restart.
+  const previous = config.automations.sticky.messageId;
   if (previous) {
-    const channel = message.channel;
-    await channel.messages.fetch(previous).then((old) => old.delete()).catch(() => {});
+    await message.channel.messages
+      .fetch(previous)
+      .then((old) => old.delete())
+      .catch(() => {});
   }
-  stickyTimers.set(`msg:${key}`, sent.id);
+
+  config.automations.sticky.messageId = sent.id;
+  client.store.touchGuild(message.guildId);
 }
 
 /** Auto-thread, auto-publish, auto-react and starboard. */
@@ -303,11 +323,10 @@ export async function runBoostAutomation(client, member, config) {
  * Join-to-create: someone joins the hub channel, we make them a private voice
  * channel and move them in. The channel is deleted when it empties.
  *
- * Temporary channels live in memory only: a restart should not leave a deleted
- * channel referenced, and an orphan channel is harmless.
+ * Temporary channels are recorded in the store as tasks of kind 'tempVoice', so
+ * a restart can still clean up a channel that was abandoned while the bot was
+ * offline. Without that, every restart leaked one empty channel per user.
  */
-const tempVoices = new Set();
-
 export async function handleVoiceJoin(client, oldState, newState) {
   const member = newState.member;
   const guild = newState.guild;
@@ -320,9 +339,10 @@ export async function handleVoiceJoin(client, oldState, newState) {
   if (!create?.enabled || !create.channelId) return;
 
   if (newState.channelId === create.channelId) {
+    const name = String(create.nameTemplate ?? "{user}'s channel").replaceAll('{user}', member.user.username);
     const channel = await guild.channels
       .create({
-        name: `${member.user.username}'s channel`.slice(0, 90),
+        name: name.slice(0, 90),
         type: 2, // GuildVoice
         parent: create.categoryId ?? newState.channel?.parentId ?? undefined,
         permissionOverwrites: [
@@ -345,7 +365,13 @@ export async function handleVoiceJoin(client, oldState, newState) {
       });
 
     if (channel) {
-      tempVoices.add(`${guild.id}:${channel.id}`);
+      client.store.addTask({
+        guildId: guild.id,
+        kind: 'tempVoice',
+        runAt: Date.now() + 24 * 3_600_000,
+        channelId: channel.id,
+        payload: { ownerId: member.id },
+      });
       await member.voice.setChannel(channel).catch(() => {});
     }
     return;
@@ -354,10 +380,37 @@ export async function handleVoiceJoin(client, oldState, newState) {
   // Clean up an empty temporary channel.
   if (oldState.channelId && oldState.channelId !== create.channelId) {
     const left = oldState.channel;
-    const key = `${guild.id}:${oldState.channelId}`;
-    if (left && left.members.size === 0 && tempVoices.has(key)) {
-      tempVoices.delete(key);
-      await left.delete('PRISM join-to-create: empty').catch(() => {});
+    if (left && left.members.size === 0) {
+      const record = client.store
+        .listTasks(guild.id, { status: 'pending', kind: 'tempVoice' })
+        .find((task) => task.channelId === left.id);
+      if (record) {
+        client.store.removeTask(record.id);
+        await left.delete('PRISM join-to-create: empty').catch(() => {});
+      }
+    }
+  }
+}
+
+/**
+ * Delete temporary voice channels that are empty. Runs on a timer and at boot,
+ * which is what makes the restart case safe: a channel left behind while the
+ * bot was down is removed as soon as it starts again.
+ */
+export async function sweepTempVoices(client) {
+  for (const guild of client.guilds.cache.values()) {
+    const tasks = client.store.listTasks(guild.id, { status: 'pending', kind: 'tempVoice', limit: 500 });
+    for (const task of tasks) {
+      const channel = guild.channels.cache.get(task.channelId) ?? (await guild.channels.fetch(task.channelId).catch(() => null));
+      if (!channel) {
+        // Already gone: drop the row rather than retrying forever.
+        client.store.removeTask(task.id);
+        continue;
+      }
+      if (channel.members?.size === 0) {
+        client.store.removeTask(task.id);
+        await channel.delete('PRISM join-to-create: empty').catch(() => {});
+      }
     }
   }
 }

@@ -107,6 +107,14 @@ function voiceItems(guild) {
     .map((channel) => ({ id: channel.id, name: channel.name }));
 }
 
+/** Categories are listed separately: a ticket category is not a text channel. */
+function categoryItems(guild) {
+  return [...guild.channels.cache.values()]
+    .filter((channel) => channel.type === ChannelType.GuildCategory)
+    .sort((a, b) => a.rawPosition - b.rawPosition)
+    .map((channel) => ({ id: channel.id, name: channel.name }));
+}
+
 /** The address a site should call. Prefers the configured public base URL. */
 function publicBaseUrl(req) {
   const base = env.dashboardBaseUrl?.startsWith('http')
@@ -519,6 +527,17 @@ export function startDashboard(client) {
     );
   });
 
+  // Short public paths. The links the bot and the site hand out use
+  // /dashboard/<guildId>, so they keep working even though the real page lives
+  // at /g/<id>. A redirect (not a second renderer) keeps one implementation.
+  app.get('/dashboard', requireSession, (_req, res) => res.redirect('/guilds'));
+
+  app.get('/dashboard/:id', requireSession, (req, res) => {
+    const guildId = req.params.id;
+    if (!/^\d{17,20}$/.test(guildId)) return res.redirect('/guilds');
+    return res.redirect(`/g/${guildId}`);
+  });
+
   app.get('/g/:id', requireSession, requireGuild, requireLicense, (req, res) => {
     const guild = req.guild;
     res.send(render(
@@ -696,6 +715,7 @@ export function startDashboard(client) {
         guild: req.guild,
         config: req.config,
         channels: channelItems(req.guild),
+        categories: categoryItems(req.guild),
         roles: roleItems(req.guild),
         flash: flashOf(req),
       }), req),
@@ -727,8 +747,39 @@ export function startDashboard(client) {
       : null;
     config.verification.message = text('verificationMessage', 1000) || config.verification.message;
 
+    // Tickets: staff role, category and log channel. The panel is posted from
+    // the same page, so setup is one screen.
+    config.tickets = config.tickets ?? {};
+    config.tickets.staffRoleId = req.guild.roles.cache.has(str(body, 'ticketStaffRoleId'))
+      ? str(body, 'ticketStaffRoleId')
+      : null;
+    config.tickets.categoryId = req.guild.channels.cache.get(str(body, 'ticketCategoryId'))?.type === ChannelType.GuildCategory
+      ? str(body, 'ticketCategoryId')
+      : null;
+    config.tickets.logChannelId = req.guild.channels.cache.has(str(body, 'ticketLogChannelId'))
+      ? str(body, 'ticketLogChannelId')
+      : null;
+
     client.store.touchGuild(req.guild.id);
     res.redirect(`/g/${req.guild.id}/community?ok=${encodeURIComponent('Community settings saved.')}`);
+  });
+
+  // Post the ticket panel to a chosen channel from the dashboard.
+  app.post('/g/:id/tickets/panel', requireSession, requireGuild, requireLicense, async (req, res) => {
+    const channelId = str(req.body, 'panelChannelId');
+    const channel = req.guild.channels.cache.get(channelId);
+
+    if (!channel) {
+      return res.redirect(`/g/${req.guild.id}/community?err=${encodeURIComponent('Pick a channel for the panel.')}`);
+    }
+
+    const { sendTicketPanel } = await import('../services/tickets.js');
+    const result = await sendTicketPanel(client, req.guild, req.config, channel);
+
+    const query = result.error
+      ? `err=${encodeURIComponent(result.error)}`
+      : `ok=${encodeURIComponent('Ticket panel posted.')}`;
+    return res.redirect(`/g/${req.guild.id}/community?${query}`);
   });
 
   app.post('/g/:id/verify/send', requireSession, requireGuild, requireLicense, async (req, res) => {
@@ -803,6 +854,8 @@ export function startDashboard(client) {
         config: req.config,
         channels: channelItems(req.guild),
         voiceChannels: voiceItems(req.guild),
+        roles: roleItems(req.guild),
+        categories: categoryItems(req.guild),
         flash: flashOf(req),
       }), req),
     );
@@ -943,6 +996,52 @@ export function startDashboard(client) {
   });
 
   // ------------------------------------------------------- send message
+  app.get('/g/:id/scheduled', requireSession, requireGuild, requireLicense, (req, res) => {
+    res.send(render(
+      featureView.scheduledPage({
+        user: req.session,
+        guild: req.guild,
+        config: req.config,
+        channels: channelItems(req.guild),
+        tasks: client.store.listTasks(req.guild.id),
+        giveaways: client.store.listGiveaways(req.guild.id),
+        flash: flashOf(req),
+      }), req),
+    );
+  });
+
+  // Cancel a queued post. Scoped to the guild so an id from another server is
+  // ignored rather than cancelled.
+  app.post('/g/:id/scheduled/:taskId/cancel', requireSession, requireGuild, requireLicense, (req, res) => {
+    const task = client.store
+      .listTasks(req.guild.id)
+      .find((entry) => entry.id === Number(req.params.taskId) && entry.kind === 'announcement');
+
+    if (!task) {
+      return res.redirect(`/g/${req.guild.id}/scheduled?err=${encodeURIComponent('That post has already run.')}`);
+    }
+
+    client.store.updateTask(task.id, { status: 'cancelled' });
+    return res.redirect(`/g/${req.guild.id}/scheduled?ok=${encodeURIComponent(`Cancelled #${task.id}.`)}`);
+  });
+
+  // Draw a giveaway early. The scheduler does the work so there is one draw path.
+  app.post('/g/:id/giveaways/:giveawayId/end', requireSession, requireGuild, requireLicense, async (req, res) => {
+    const giveaway = client.store.findGiveaway(Number(req.params.giveawayId));
+
+    if (!giveaway || giveaway.guildId !== req.guild.id) {
+      return res.redirect(`/g/${req.guild.id}/scheduled?err=${encodeURIComponent('That giveaway no longer exists.')}`);
+    }
+    if (giveaway.status !== 'running') {
+      return res.redirect(`/g/${req.guild.id}/scheduled?err=${encodeURIComponent('That giveaway has already ended.')}`);
+    }
+
+    client.store.updateGiveaway(giveaway.id, { endsAt: Date.now() - 1 });
+    const { runDueGiveaways } = await import('../services/scheduler.js');
+    await runDueGiveaways(client);
+    return res.redirect(`/g/${req.guild.id}/scheduled?ok=${encodeURIComponent('Giveaway drawn.')}`);
+  });
+
   app.get('/g/:id/send', requireSession, requireGuild, requireLicense, (req, res) => {
     res.send(render(
       featureView.sendPage({

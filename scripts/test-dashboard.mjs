@@ -53,6 +53,7 @@ globalThis.fetch = async (url, init) => {
 };
 
 const { startDashboard } = await import('../src/dashboard/server.js');
+const { createGiveaway } = await import('../src/services/scheduler.js');
 const { licenseState, pendingRequestFor } = await import('../src/licensing.js');
 
 const store = new Store(path.join(dir, 'prism.json')).load();
@@ -61,6 +62,7 @@ const permissions = { has: () => true };
 // A small stand-in for a text channel: enough for resolveChannel, canEmbed and
 // send() to run without a live gateway connection.
 let sentCount = 0;
+const sentMessages = [];
 const makeTextChannel = (id, name, position) => ({
   id,
   name,
@@ -71,15 +73,45 @@ const makeTextChannel = (id, name, position) => ({
   permissionsFor: () => permissions,
   send: async (payload) => {
     sentCount += 1;
-    return { id: `message-${sentCount}`, channelId: id, payload };
+    const message = { id: `message-${sentCount}`, channelId: id, payload };
+    message.edit = async (next) => {
+      message.payload = next;
+      return message;
+    };
+    sentMessages.push(message);
+    return message;
   },
-  messages: { fetch: async () => new Map(), edit: async () => ({}) },
+  messages: {
+    // A single-id fetch returns a message (or null); the page-style call returns
+    // a map. Both shapes are what discord.js actually returns.
+    fetch: async (id) => {
+      if (typeof id === 'string') {
+        const found = sentMessages.find((entry) => entry.id === id);
+        return found ?? null;
+      }
+      return new Map(sentMessages.map((entry) => [entry.id, entry]));
+    },
+    edit: async () => ({}),
+  },
 });
 
 const guildChannels = (id) =>
   new Map([
     ['311111111111111111', makeTextChannel('311111111111111111', 'general', 1)],
     ['322222222222222222', makeTextChannel('322222222222222222', 'staff', 2)],
+    // A category, so the ticket form has somewhere to choose from.
+    [
+      '333333333333333333',
+      {
+        id: '333333333333333333',
+        name: 'Tickets',
+        type: 4,
+        rawPosition: 3,
+        isTextBased: () => false,
+        isVoiceBased: () => false,
+        permissionsFor: () => permissions,
+      },
+    ],
   ]);
 
 const makeGuild = (id, name) => ({
@@ -238,6 +270,69 @@ try {
     assert.match(res.text, /name="_csrf"/, `/${page} has a form token`);
   }
 
+  // The scheduled page has no form until something is queued, so it is checked
+  // for opening here and for its token once rows exist, below.
+  const emptySched = await get(`/g/${GUILD_ID}/scheduled`);
+  assert.equal(emptySched.status, 200, '/scheduled opens when active');
+  assert.ok(emptySched.text.includes('Nothing is scheduled'), 'empty state is explained, not blank');
+
+  // 8b. The scheduled page lists real rows and its two actions work.
+  const dueTask = store.addTask({
+    guildId: GUILD_ID,
+    kind: 'announcement',
+    runAt: Date.now() + 3_600_000,
+    channelId: '311111111111111111',
+    payload: { text: 'Queued from the dashboard test' },
+  });
+  const queued = await createGiveaway(client, guilds.get(GUILD_ID), guildChannels().get('322222222222222222'), {
+    prize: 'Test prize',
+    minutes: 30,
+    hostId: '42',
+  });
+  assert.ok(queued.giveaway, 'giveaway created for the page');
+
+  const schedPage = await get(`/g/${GUILD_ID}/scheduled`);
+  assert.equal(schedPage.status, 200);
+  assert.ok(schedPage.text.includes('Queued from the dashboard test'), 'pending post listed');
+  assert.ok(schedPage.text.includes('Test prize'), 'giveaway listed');
+  const schedToken = csrfFrom(schedPage.text);
+
+  const cancelled = await get(`/g/${GUILD_ID}/scheduled/${dueTask.id}/cancel`, {
+    method: 'POST',
+    body: `_csrf=${encodeURIComponent(schedToken)}`,
+  });
+  assert.equal(cancelled.status, 302);
+  assert.equal(store.listTasks(GUILD_ID).find((entry) => entry.id === dueTask.id).status, 'cancelled');
+
+  // A task id from another guild must not be cancellable from this one.
+  const foreign = store.addTask({
+    guildId: OTHER_GUILD,
+    kind: 'announcement',
+    runAt: Date.now() + 1000,
+    channelId: '311111111111111111',
+    payload: { text: 'Not yours' },
+  });
+  const crossCancel = await get(`/g/${GUILD_ID}/scheduled/${foreign.id}/cancel`, {
+    method: 'POST',
+    body: `_csrf=${encodeURIComponent(schedToken)}`,
+  });
+  assert.equal(crossCancel.status, 302);
+  assert.equal(store.listTasks(OTHER_GUILD).find((entry) => entry.id === foreign.id).status, 'pending', 'other guild untouched');
+
+  // Drawing early ends the giveaway exactly once.
+  const drawn = await get(`/g/${GUILD_ID}/giveaways/${queued.giveaway.id}/end`, {
+    method: 'POST',
+    body: `_csrf=${encodeURIComponent(schedToken)}`,
+  });
+  assert.equal(drawn.status, 302);
+  assert.equal(store.findGiveaway(queued.giveaway.id).status, 'ended', 'drawn by the dashboard');
+
+  const drawnAgain = await get(`/g/${GUILD_ID}/giveaways/${queued.giveaway.id}/end`, {
+    method: 'POST',
+    body: `_csrf=${encodeURIComponent(schedToken)}`,
+  });
+  assert.match(drawnAgain.location, /err=/, 'a second draw is refused, not repeated');
+
   // 9. Saving the automation form writes real values.
   const automations = await get(`/g/${GUILD_ID}/automations`);
   const autoToken = csrfFrom(automations.text);
@@ -293,6 +388,58 @@ try {
   });
   assert.equal(snip.status, 302);
   assert.equal(store.getGuild(GUILD_ID).modmail.snippets[0].name, 'refund');
+
+  // 11b. Ticket settings save, and the panel button posts a real message.
+  const community = await get(`/g/${GUILD_ID}/community`);
+  assert.equal(community.status, 200, 'community page opens');
+  assert.ok(community.text.includes('Support tickets'), 'ticket section rendered');
+  assert.ok(community.text.includes('Post ticket panel'), 'panel button rendered');
+  const communityToken = csrfFrom(community.text);
+
+  const ticketSave = await get(`/g/${GUILD_ID}/community`, {
+    method: 'POST',
+    body: new URLSearchParams({
+      _csrf: communityToken,
+      ticketStaffRoleId: '399999999999999999',
+      ticketCategoryId: '333333333333333333',
+      ticketLogChannelId: '322222222222222222',
+    }).toString(),
+  });
+  assert.equal(ticketSave.status, 302, 'community settings saved');
+
+  const ticketConfig = store.getGuild(GUILD_ID).tickets;
+  assert.equal(ticketConfig.staffRoleId, '399999999999999999', 'staff role stored');
+  assert.equal(ticketConfig.categoryId, '333333333333333333', 'category stored');
+  assert.equal(ticketConfig.logChannelId, '322222222222222222', 'log channel stored');
+
+  // A category id posted where a text channel belongs is refused, not stored.
+  const wrongChannel = await get(`/g/${GUILD_ID}/community`, {
+    method: 'POST',
+    body: new URLSearchParams({
+      _csrf: communityToken,
+      ticketCategoryId: '311111111111111111',
+      ticketLogChannelId: 'not-a-channel',
+    }).toString(),
+  });
+  assert.equal(wrongChannel.status, 302);
+  assert.equal(store.getGuild(GUILD_ID).tickets.categoryId, null, 'a text channel is not a category');
+  assert.equal(store.getGuild(GUILD_ID).tickets.logChannelId, null, 'a dead channel id is dropped');
+
+  const beforeSend = sentCount;
+  const panel = await get(`/g/${GUILD_ID}/tickets/panel`, {
+    method: 'POST',
+    body: new URLSearchParams({ _csrf: communityToken, panelChannelId: '311111111111111111' }).toString(),
+  });
+  assert.equal(panel.status, 302);
+  assert.match(panel.location, /ok=/, 'panel post reports success');
+  assert.equal(sentCount, beforeSend + 1, 'panel message actually sent');
+
+  const badPanel = await get(`/g/${GUILD_ID}/tickets/panel`, {
+    method: 'POST',
+    body: new URLSearchParams({ _csrf: communityToken, panelChannelId: 'nope' }).toString(),
+  });
+  assert.match(badPanel.location, /err=/, 'a missing channel explains itself');
+  assert.equal(sentCount, beforeSend + 1, 'nothing sent for a bad channel');
 
   // 12. The config API needs a session, then returns the safe subset.
   const anon = await realFetch(`${base}/api/guilds/${GUILD_ID}/config`);
@@ -370,13 +517,28 @@ try {
   });
   assert.equal(forged.status, 401, 'session cookie is not a webhook credential');
 
+  // The public dashboard paths the bot hands out must resolve, not 404.
+  const dashNoId = await get('/dashboard');
+  assert.equal(dashNoId.status, 302, '/dashboard redirects');
+  assert.equal(dashNoId.location, '/guilds', '/dashboard goes to the server list');
+
+  const dashWithId = await get(`/dashboard/${GUILD_ID}`);
+  assert.equal(dashWithId.status, 302, '/dashboard/<id> redirects');
+  assert.equal(dashWithId.location, `/g/${GUILD_ID}`, 'redirects to the guild page');
+
+  const dashBadId = await get('/dashboard/not-a-snowflake');
+  assert.equal(dashBadId.location, '/guilds', 'a malformed id falls back to the list');
+
   console.log('ok: real OAuth sign-in issues a session');
+  console.log('ok: /dashboard and /dashboard/<guildId> resolve to the guild page');
   console.log('ok: inactive server shows the locked page on every feature route');
   console.log('ok: requesting activation does not unlock, and says it is pending');
   console.log('ok: owner approval unlocks that server only');
   console.log('ok: case history stays reachable while locked');
   console.log('ok: the self-activation route no longer exists');
   console.log('ok: new pages open for an active server and save real values');
+  console.log('ok: ticket settings save and the panel posts for real');
+  console.log('ok: scheduled page lists posts and giveaways, and both actions work');
   console.log('ok: config API requires a session and hides licence internals');
   console.log('ok: send-message API explains invalid input');
   console.log('ok: website webhook needs the guild token, not a cookie');

@@ -4,7 +4,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { automationsPage, modmailPage, sendPage, websitePage } from '../src/dashboard/renderFeatures.js';
+import { automationsPage, modmailPage, scheduledPage, sendPage, websitePage } from '../src/dashboard/renderFeatures.js';
+import { communityPage } from '../src/dashboard/render.js';
 import { modulesPage } from '../src/dashboard/renderLicense.js';
 import { withCsrf } from '../src/dashboard/render.js';
 import { DEFAULT_GUILD_CONFIG } from '../src/store.js';
@@ -37,6 +38,7 @@ const channels = [
   { id: '222222222222222222', name: '#staff' },
 ];
 const roles = [{ id: '399999999999999999', name: 'Staff' }];
+const categories = [{ id: '444444444444444444', name: 'Tickets' }];
 
 const thread = {
   id: 7,
@@ -54,6 +56,21 @@ const pages = {
   website: websitePage({ user, guild, config, channels, posts: [], siteBase: 'https://dashboard.prismbot.cc.cd' }),
   send: sendPage({ user, guild, config, channels }),
   modules: modulesPage({ user, guild, config, license: { active: true, status: 'active' } }),
+  community: communityPage({ user, guild, config, channels, categories, roles }),
+  scheduled: scheduledPage({
+    user,
+    guild,
+    config,
+    channels,
+    tasks: [
+      { id: 1, kind: 'announcement', status: 'pending', runAt: Date.now() + 7_200_000, channelId: '111111111111111111', payload: { text: 'Doors open in two hours.' }, repeats: null },
+      { id: 2, kind: 'announcement', status: 'pending', runAt: Date.now() + 86_400_000, channelId: '222222222222222222', payload: { text: 'Weekly staff meeting.' }, repeats: 86_400_000 },
+    ],
+    giveaways: [
+      { id: 1, prize: 'Nitro', status: 'running', endsAt: Date.now() + 3_600_000, entries: new Array(12), winnerIds: [] },
+      { id: 2, prize: 'Steam key', status: 'ended', endsAt: Date.now() - 3_600_000, entries: new Array(5), winnerIds: ['42'] },
+    ],
+  }),
 };
 
 for (const [name, html] of Object.entries(pages)) {

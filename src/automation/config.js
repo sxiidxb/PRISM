@@ -5,8 +5,9 @@
  * hand-written file per feature, and `applyForm` reads that same description
  * back. Adding a setting means adding one entry here, nothing else.
  *
- * type: toggle | number | text | channel | role | channelList | emojiList
+ * type: toggle | number | text | channel | category | role | roleList | channelList | emojiList
  */
+import { PermissionFlagsBits } from 'discord.js';
 
 export const GROUPS = [
   {
@@ -14,8 +15,7 @@ export const GROUPS = [
     title: 'Security and auto-mod',
     blurb: 'Stops spam, raids and scam links. These are the only ones that act without being asked.',
     fields: [
-      { key: 'antiRaid', type: 'toggle', label: 'Anti-raid join guard', hint: 'Watches for a burst of joins and pauses invites.' },
-      { key: 'antiRaid.joins', type: 'number', label: 'Joins before a raid is declared', min: 3, max: 100, fallback: 10 },
+      { key: 'antiRaid', type: 'toggle', label: 'Anti-raid join guard', hint: 'Watches for a burst of joins and pauses invites.' },      { key: 'antiRaid.joins', type: 'number', label: 'Joins before a raid is declared', min: 3, max: 100, fallback: 10 },
       { key: 'antiRaid.seconds', type: 'number', label: 'Within this many seconds', min: 10, max: 600, fallback: 60 },
 
       { key: 'newAccountFilter', type: 'toggle', label: 'New account filter', hint: 'Acts on accounts younger than the age below.' },
@@ -43,6 +43,16 @@ export const GROUPS = [
 
       { key: 'invites', type: 'toggle', label: 'Block other server invites' },
       { key: 'phishing', type: 'toggle', label: 'Block known scam link shapes' },
+    ],
+  },
+  {
+    id: 'bypass',
+    title: 'Bypasses and channel rules',
+    blurb: 'With these settings, your staff and trusted members are never punished by automations.',
+    fields: [
+      { key: 'automod.bypassRoleIds', type: 'roleList', label: 'Roles automations ignore', hint: 'Your staff ranks belong here.', scope: 'config' },
+      { key: 'automod.bypassChannelIds', type: 'channelList', label: 'Channels automations ignore', scope: 'config' },
+      { key: 'automod.mediaOnlyChannelIds', type: 'channelList', label: 'Media-only channels', hint: 'Messages without an image or link are removed.', scope: 'config' },
     ],
   },
   {
@@ -87,9 +97,10 @@ export const GROUPS = [
     title: 'Voice',
     blurb: 'Join-to-create channels and passive voice XP.',
     fields: [
-      { key: 'voiceCreate', type: 'toggle', label: 'Join-to-create voice channels' },
+      { key: 'voiceCreate', type: 'toggle', label: 'Join-to-create voice channels', hint: 'One private room per member, removed when it empties. Survives a restart.' },
       { key: 'voiceCreate.channelId', type: 'channel', label: 'Hub channel people join' },
-      { key: 'voiceCreate.categoryId', type: 'text', label: 'Category id for new channels', max: 32 },
+      { key: 'voiceCreate.categoryId', type: 'category', label: 'Where new rooms appear' },
+      { key: 'voiceCreate.nameTemplate', type: 'text', label: 'Room name', hint: "{user} becomes the member's name.", fallback: "{user}'s channel", max: 90 },
       { key: 'voiceXp', type: 'toggle', label: 'Voice XP' },
       { key: 'voiceXp.perMinute', type: 'number', label: 'XP per minute', min: 1, max: 50, fallback: 2 },
     ],
@@ -103,11 +114,29 @@ export const GROUPS = [
       { key: 'bumpReminder.channelId', type: 'channel', label: 'Reminder channel' },
       { key: 'bumpReminder.everyHours', type: 'number', label: 'Remind every (hours)', min: 1, max: 168, fallback: 2 },
       { key: 'backups', type: 'toggle', label: 'Nightly settings backup', hint: 'Copies the server config into the log channel.' },
+      {
+        key: 'scheduled',
+        type: 'toggle',
+        label: 'Scheduled posts and giveaways',
+        hint: 'Lets /schedule and /giveaway queue posts that survive a restart.',
+      },
     ],
   },
 ];
 
 const ALL_FIELDS = GROUPS.flatMap((group) => group.fields);
+
+/**
+ * Which object a field lives in. Most automation settings are under
+ * config.automations; bypasses and media rules sit on config itself because they
+ * describe the scanner, not one switch.
+ */
+export function fieldRoot(config, field) {
+  return field.scope === 'config' ? config : config.automations;
+}
+
+/** The field key without its scope marker, for reading and writing. */
+export const fieldKey = (field) => field.key;
 
 const getPath = (object, path) => path.split('.').reduce((value, key) => value?.[key], object);
 const setPath = (object, path, value) => {
@@ -134,36 +163,35 @@ const clamp = (value, min, max, fallback) => {
  * channel never becomes a silent failure.
  */
 export function applyForm(config, body, guild) {
-  const automations = config.automations;
-
   for (const field of ALL_FIELDS) {
+    const root = fieldRoot(config, field);
     const inputName = `auto_${field.key.replaceAll('.', '_')}`;
 
     switch (field.type) {
       case 'toggle': {
-        const current = getPath(automations, field.key);
+        const current = getPath(root, field.key);
         if (typeof current === 'object' && current !== null) {
           current.enabled = ['on', 'true', '1'].includes(body?.[inputName]);
         } else {
-          setPath(automations, field.key, ['on', 'true', '1'].includes(body?.[inputName]));
+          setPath(root, field.key, ['on', 'true', '1'].includes(body?.[inputName]));
         }
         break;
       }
       case 'number': {
-        const current = getPath(automations, field.key);
+        const current = getPath(root, field.key);
         const value = clamp(body?.[inputName], field.min ?? 0, field.max ?? 1_000_000, field.fallback ?? current);
-        setPath(automations, field.key, value);
+        setPath(root, field.key, value);
         break;
       }
       case 'text': {
         const value = str(body, inputName).slice(0, field.max ?? 500);
-        setPath(automations, field.key, value || field.fallback || null);
+        setPath(root, field.key, value || field.fallback || null);
         break;
       }
       case 'select': {
         const value = str(body, inputName);
         setPath(
-          automations,
+          root,
           field.key,
           field.options.some(([id]) => id === value) ? value : field.fallback,
         );
@@ -171,12 +199,27 @@ export function applyForm(config, body, guild) {
       }
       case 'channel': {
         const value = str(body, inputName);
-        setPath(automations, field.key, guild.channels.cache.has(value) ? value : null);
+        setPath(root, field.key, guild.channels.cache.has(value) ? value : null);
+        break;
+      }
+      case 'category': {
+        // A category is a channel, but not a text one, so check the type.
+        const value = str(body, inputName);
+        const channel = guild.channels.cache.get(value);
+        setPath(root, field.key, channel?.type === 4 ? channel.id : null);
         break;
       }
       case 'channelList': {
         const ids = list(body, inputName).filter((id) => guild.channels.cache.has(id)).slice(0, 25);
-        setPath(automations, field.key, ids);
+        setPath(root, field.key, ids);
+        break;
+      }
+      case 'roleList': {
+        // Only roles that still exist, and never @everyone.
+        const ids = list(body, inputName)
+          .filter((id) => id !== guild.id && guild.roles.cache.has(id))
+          .slice(0, 25);
+        setPath(root, field.key, ids);
         break;
       }
       case 'emojiList': {
@@ -185,7 +228,7 @@ export function applyForm(config, body, guild) {
           .map((entry) => entry.trim())
           .filter(Boolean)
           .slice(0, 3);
-        setPath(automations, field.key, value);
+        setPath(root, field.key, value);
         break;
       }
       default:
@@ -193,7 +236,21 @@ export function applyForm(config, body, guild) {
     }
   }
 
-  return automations;
+  return config.automations;
+}
+
+/**
+ * True when a message should be ignored by every message automation: a bypass
+ * role, a bypass channel, or a member who can manage messages anyway.
+ */
+export function isBypassed(config, member, channelId) {
+  if (config?.automod?.bypassChannelIds?.includes(channelId)) return true;
+  if (!member) return false;
+  // A moderator with Manage Messages is never auto-punished by mistake. The
+  // permission is a bigint, so compare bigints rather than a name string.
+  if (member.permissions?.has?.(PermissionFlagsBits.ManageMessages)) return true;
+  const bypass = config?.automod?.bypassRoleIds ?? [];
+  return bypass.some((roleId) => member.roles?.cache?.has?.(roleId));
 }
 
 /** True when a toggle is on, understanding both object and boolean shapes. */

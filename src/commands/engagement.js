@@ -121,20 +121,13 @@ const ticketSetup = {
     if (category) config.tickets.categoryId = category.id;
     client.store.touchGuild(interaction.guildId);
 
-    const embed = new EmbedBuilder()
-      .setColor(0x22c55e)
-      .setTitle('Need help?')
-      .setDescription('Press the button below to open a private ticket with the staff team.');
+    const { sendTicketPanel } = await import('../services/tickets.js');
+    const result = await sendTicketPanel(client, interaction.guild, config, interaction.channel);
+    if (result.error) {
+      await interaction.reply({ content: result.error, flags: MessageFlags.Ephemeral });
+      return;
+    }
 
-    const row = new ActionRowBuilder().addComponents(
-      new ButtonBuilder()
-        .setCustomId('prism:ticket:open')
-        .setLabel('Open a ticket')
-        .setStyle(ButtonStyle.Success)
-        .setEmoji('🎫'),
-    );
-
-    await interaction.channel.send({ embeds: [embed], components: [row] });
     await interaction.reply({ content: 'Ticket panel posted.', flags: MessageFlags.Ephemeral });
   },
 };

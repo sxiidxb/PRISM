@@ -10,6 +10,31 @@ import { esc, shell, nav, flashHtml, field, check, optionList } from './render.j
 
 const bool = (value) => Boolean(value);
 
+/**
+ * Discord's <t:...:R> markup only renders inside Discord, so a dashboard page
+ * must format its own dates. Local time, unambiguous, with a countdown.
+ */
+function when(timestamp) {
+  if (!timestamp) return '—';
+  const date = new Date(timestamp);
+  const stamp = date.toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  const diff = Math.round((timestamp - Date.now()) / 60_000);
+  const relative =
+    diff <= 0
+      ? 'due now'
+      : diff < 60
+        ? `in ${diff} min`
+        : diff < 1440
+          ? `in ${Math.round(diff / 60)} h`
+          : `in ${Math.round(diff / 1440)} d`;
+  return `${stamp} <span class="muted">(${relative})</span>`;
+}
+
 function toggleValue(config, key) {
   const parts = key.split('.');
   let cursor = config.automations;
@@ -17,14 +42,17 @@ function toggleValue(config, key) {
   return typeof cursor === 'object' && cursor !== null ? bool(cursor.enabled) : bool(cursor);
 }
 
-function rawValue(config, key) {
-  return key.split('.').reduce((value, part) => value?.[part], config.automations);
+function rawValue(config, f) {
+  // A field with scope 'config' lives on the guild config; everything else sits
+  // under config.automations.
+  const root = f.scope === 'config' ? config : config.automations;
+  return f.key.split('.').reduce((value, part) => value?.[part], root);
 }
 
 /** Render one field from the automation description. */
-function automationField(config, f, channels, voiceChannels) {
+function automationField(config, f, channels, voiceChannels, roles, categories) {
   const name = `auto_${f.key.replaceAll('.', '_')}`;
-  const value = rawValue(config, f.key);
+  const value = rawValue(config, f);
 
   switch (f.type) {
     case 'toggle':
@@ -63,6 +91,11 @@ function automationField(config, f, channels, voiceChannels) {
         `<select name="${name}"><option value="">— none —</option>${optionList(items, value)}</select>`,
       );
     }
+    case 'category':
+      return field(
+        f.label,
+        `<select name="${name}"><option value="">— server root —</option>${optionList(categories, value)}</select>`,
+      );
     case 'channelList':
       return field(
         f.label,
@@ -71,6 +104,12 @@ function automationField(config, f, channels, voiceChannels) {
           Array.isArray(value) ? value : [],
         )}</select>`,
         'Hold Ctrl (or Cmd) to pick more than one.',
+      );
+    case 'roleList':
+      return field(
+        f.label,
+        `<select name="${name}" multiple>${optionList(roles, Array.isArray(value) ? value : [])}</select>`,
+        f.hint ?? 'Hold Ctrl (or Cmd) to pick more than one.',
       );
     case 'emojiList':
       return field(
@@ -83,10 +122,11 @@ function automationField(config, f, channels, voiceChannels) {
   }
 }
 
-export function automationsPage({ user, guild, config, channels, voiceChannels, flash }) {
+export function automationsPage({ user, guild, config, channels, voiceChannels, roles = [], categories = [], flash }) {
   const sections = GROUPS.map((group) => {
     // Each toggle owns the settings beneath it, so the grid never leaves a hole
-    // when one block is taller than its neighbour.
+    // when one block is taller than its neighbour. A group with no toggles at
+    // all (the bypass list) becomes one tall block instead.
     const blocks = [];
     let current = null;
 
@@ -108,22 +148,28 @@ export function automationsPage({ user, guild, config, channels, voiceChannels, 
     const body = blocks
       .map((block) => {
         const toggleHtml = block.toggle
-          ? automationField(config, block.toggle, channels, voiceChannels)
+          ? automationField(config, block.toggle, channels, voiceChannels, roles, categories)
           : '';
         const settingHtml = block.fields
-          .map((f) => automationField(config, f, channels, voiceChannels))
+          .map((f) => automationField(config, f, channels, voiceChannels, roles, categories))
           .join('');
         return `<div class="auto-block">${toggleHtml}${
-          settingHtml ? `<div class="auto-settings">${settingHtml}</div>` : ''
+          settingHtml
+            ? `<div class="auto-settings"${block.toggle ? '' : ' style="margin-top:0"'}>${settingHtml}</div>`
+            : ''
         }</div>`;
       })
       .join('');
+
+    // A group that produced a single block (no toggles, just settings) fills the
+    // row and lays its fields out side by side, instead of being one narrow column.
+    const single = blocks.length === 1;
 
     return `
   <section class="form">
     <h2>${esc(group.title)}</h2>
     <p class="hint">${esc(group.blurb)}</p>
-    <div class="auto-grid">${body}</div>
+    <div class="auto-grid${single ? ' auto-grid-single' : ''}">${body}</div>
   </section>`;
   }).join('');
 
@@ -144,6 +190,10 @@ export function automationsPage({ user, guild, config, channels, voiceChannels, 
 .auto-settings{margin-top:12px;display:grid;gap:10px}
 .auto-settings label.field{margin:0}
 .auto-settings .muted{font-size:12px}
+/* A single-block group spans the section and shows its fields in one row. */
+.auto-grid-single{columns:1}
+.auto-grid-single .auto-settings{grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px 18px}
+.auto-grid-single .auto-block{display:block}
 @media (max-width:640px){.auto-grid{columns:1}}
 </style>
 ${nav(guild.id, 'automations')}
@@ -313,6 +363,79 @@ ${flashHtml(flash)}
     <thead><tr><th>Title</th><th>Message</th><th>Channel</th><th>Sent</th></tr></thead>
     <tbody>${rows}</tbody>
   </table></div>
+</section>`,
+  });
+}
+
+export function scheduledPage({ user, guild, config, channels, tasks = [], giveaways = [], flash }) {
+  const active = config.automations?.scheduled?.enabled;
+  const pending = tasks.filter((task) => task.kind === 'announcement' && task.status === 'pending');
+
+  const taskRows = pending.length
+    ? pending
+        .slice(0, 25)
+        .map(
+          (task) => `<tr>
+        <td>#${task.id}</td>
+        <td>${channels.find((channel) => channel.id === task.channelId)?.name ?? `<code>${esc(task.channelId)}</code>`}</td>
+        <td>${when(task.runAt)}</td>
+        <td>${task.repeats ? 'Daily' : 'Once'}</td>
+        <td>${esc(String(task.payload?.text ?? '').slice(0, 60))}</td>
+        <td><form method="post" action="/g/${guild.id}/scheduled/${task.id}/cancel">
+          <input type="hidden" name="_csrf" value="{{CSRF}}">
+          <button class="btn danger" type="submit">Cancel</button></form></td>
+      </tr>`,
+        )
+        .join('')
+    : '<tr><td colspan="6" class="muted">Nothing is scheduled.</td></tr>';
+
+  const giveawayRows = giveaways.length
+    ? giveaways
+        .slice(0, 25)
+        .map(
+          (entry) => `<tr>
+        <td>${esc(entry.prize)}</td>
+        <td>${entry.status === 'running' ? when(entry.endsAt) : esc(entry.status)}</td>
+        <td>${entry.entries.length}</td>
+        <td>${entry.winnerIds?.length ? entry.winnerIds.map((id) => esc(String(id))).join(', ') : '—'}</td>
+        <td>${
+          entry.status === 'running'
+            ? `<form method="post" action="/g/${guild.id}/giveaways/${entry.id}/end">
+                <input type="hidden" name="_csrf" value="{{CSRF}}">
+                <button class="btn secondary" type="submit">Draw now</button></form>`
+            : ''
+        }</td>
+      </tr>`,
+        )
+        .join('')
+    : '<tr><td colspan="5" class="muted">No giveaways yet. Start one with <code>/giveaway</code>.</td></tr>';
+
+  return shell({
+    title: 'Scheduled',
+    user,
+    body: `
+${nav(guild.id, 'scheduled')}
+<h1>Scheduled posts &amp; giveaways</h1>
+<p class="sub">Queued posts run on the bot, not on a timer in this page, so they survive a restart.</p>
+${flashHtml(flash)}
+${
+  active
+    ? ''
+    : '<p class="hint" style="color:var(--warn,#ffc857)">Scheduled posts and giveaways are switched off under Automations. Queued posts will wait until you turn them back on.</p>'
+}
+
+<section class="form">
+  <h2>Scheduled posts</h2>
+  <p class="hint">Create one with <code>/schedule</code>. Times show in each member's own zone.</p>
+  <table><thead><tr><th>#</th><th>Channel</th><th>Runs</th><th>Repeat</th><th>Text</th><th></th></tr></thead>
+  <tbody>${taskRows}</tbody></table>
+</section>
+
+<section class="form">
+  <h2>Giveaways</h2>
+  <p class="hint">Start one with <code>/giveaway</code>. Entries and winners are stored, so a restart keeps them.</p>
+  <table><thead><tr><th>Prize</th><th>Ends</th><th>Entries</th><th>Winners</th><th></th></tr></thead>
+  <tbody>${giveawayRows}</tbody></table>
 </section>`,
   });
 }
