@@ -35,6 +35,7 @@ export const COMMAND_META = {
   case: { category: 'protection', note: 'Look up a moderation case' },
   report: { category: 'protection', note: 'Report a message to staff' },
   scan: { category: 'protection', note: 'Test text against the filters' },
+  'prism-scan': { category: 'protection', note: 'Read the server and suggest settings' },
   stats: { category: 'protection', note: 'Server protection summary' },
   summary: { category: 'protection', note: 'Recent activity digest' },
 
