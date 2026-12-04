@@ -126,15 +126,31 @@ still waits for the owner to approve it, which is the consent gate.
 
 ## The website
 
-`site/` is the marketing site plus the `/install`, `/terms` and `/privacy` pages. It is
-static and published from the `gh-pages` branch; see `docs/publishing.md`. Publishing is
-one command:
+`site/` is the marketing site plus the `/install`, `/terms` and `/privacy` pages.
 
-```sh
-node scripts/publish-site.mjs
-```
+**The bot serves it itself.** When `site/` is next to `src/`, the dashboard process
+serves those files at `/`, so the site and the dashboard share one address:
 
-The site never contains bot source, server data or `.env`.
+| Address | What it is |
+| --- | --- |
+| `https://prismbot.cc.cd/` | the marketing site |
+| `https://prismbot.cc.cd/dashboard.html` | the dashboard (redirects to sign-in, then your servers) |
+| `https://prismbot.cc.cd/admin` | the owner panel |
+
+That is deliberate: the dashboard used to be on its own subdomain, which meant two DNS
+records and two certificates, and when the subdomain pointed at the wrong host every
+dashboard link 404'd. One origin removes that whole class of problem.
+
+The site is served from an allow-list of known pages and `site/assets/`, so it cannot be
+used to read anything else in the repository. Marketing pages get their own CSP, slightly
+wider than the dashboard's; the dashboard's is unchanged and just as strict.
+
+`site/` is optional. A copy of the bot without it still runs, and `/` falls back to the
+dashboard's sign-in page. The source-code handoff does not include `site/`.
+
+If you also want to publish the site to GitHub Pages, `node scripts/publish-site.mjs`
+still does that, and `site/` remains valid there — every link is relative or root-relative,
+which is why it works from both places.
 
 ---
 
@@ -148,10 +164,12 @@ src/dashboard/server.js    Express app, OAuth, routes, gating
 src/dashboard/render.js    shared layout and page templates
 src/dashboard/renderLicense.js  locked and activation pages
 src/dashboard/admin.js     owner panel: activate by id or name, requests, audit
+src/dashboard/site.js      serves site/ from the same origin as the dashboard
+src/services/keepalive.js  self-ping and login retry, for staying online
 src/handlers/              message, member, interaction handling
 src/commands/              slash commands, grouped by module
 scripts/                   icon/site build, tests, publish
-site/                      the public site (published to gh-pages)
+site/                      the public site, served by the bot at /
 ```
 
 ## Checks

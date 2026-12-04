@@ -1,0 +1,18 @@
+# Files a container build does not need. Small image, and no chance of a local
+# .env or database being baked into a published layer.
+
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+data
+dist
+node_modules
+npm-debug.log*
+*.log
+docs
+scripts
+README.md
+Dockerfile
+.dockerignore

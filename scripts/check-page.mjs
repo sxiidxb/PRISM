@@ -144,7 +144,7 @@ results.links = await evaluate(`(() => {
     empty: a.filter((x) => !x.getAttribute('href') || x.getAttribute('href') === '#').length,
     invite: a.filter((x) => x.href.includes('discord.com/api/oauth2/authorize')).length,
     support: a.filter((x) => x.href === 'https://discord.gg/wRyCRF75At').length,
-    dashboard: a.filter((x) => x.href.startsWith('https://dashboard.prismbot.cc.cd')).length,
+    dashboard: a.filter((x) => x.href.includes('/dashboard.html')).length,
   };
 })()`);
 

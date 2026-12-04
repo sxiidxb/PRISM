@@ -40,15 +40,15 @@
     <p>PRISM is added from Discord itself, where you pick the server and approve the permissions.</p>
     <a href="https://discord.com/api/oauth2/authorize?client_id=1577699284395229266&amp;permissions=1426899594486&amp;scope=bot%20applications.commands">Add PRISM to Discord</a>
     <p class="small">
-      Nothing happening? <a href="https://prismbot.cc.cd/">Go back to the site</a>, or sign in at
-      <a href="https://dashboard.prismbot.cc.cd/guilds">the dashboard</a>.
+      Nothing happening? <a href="/">Go back to the site</a>, or sign in at
+      <a href="/dashboard.html">the dashboard</a>.
     </p>
   </div>
-  <script>
-    // The meta refresh is the fallback for a browser with JavaScript off.
-    window.location.replace(
-      'https://discord.com/api/oauth2/authorize?client_id=1577699284395229266&permissions=1426899594486&scope=bot%20applications.commands'
-    );
-  </script>
+  <!--
+    No script here on purpose. The page is served by the bot under a policy that
+    allows only same-origin scripts, and a redirect needs none: the meta refresh
+    in the head already does the work in every browser. A duplicate redirect in
+    JavaScript would only be one more thing to hash.
+  -->
 </body>
 </html>

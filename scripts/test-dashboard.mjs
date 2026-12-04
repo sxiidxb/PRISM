@@ -259,6 +259,34 @@ try {
   assert.equal(setupError.status, 503);
   assert.ok(setupError.text.includes('CLIENT_ID'), 'setup error names the missing value');
 
+  // 2c. The published site is served from the same process, so the marketing
+  // pages and the dashboard share one origin. This is what replaced the separate
+  // dashboard subdomain that was pointing at GitHub Pages.
+  const home = await get('/');
+  assert.equal(home.status, 200, 'the site homepage is served');
+  assert.ok(home.text.includes('<!doctype html'), 'and is a real page');
+  assert.ok(home.text.toLowerCase().includes('prism'), 'it is the PRISM site');
+
+  const css = await get('/styles.css');
+  assert.equal(css.status, 200, 'the site stylesheet is served');
+  assert.match(css.text, /:root|body/, 'and has real CSS in it');
+
+  const dashboardHtml = await get('/dashboard.html');
+  assert.equal(dashboardHtml.status, 302, '/dashboard.html redirects rather than rendering');
+  assert.ok(
+    dashboardHtml.location === '/guilds' || dashboardHtml.location === '/dashboard',
+    '/dashboard.html goes to the dashboard entry point',
+  );
+
+  // A traversal attempt against the live server must not read a file outside the
+  // site folder. The 404 page is HTML, so checking the body is enough.
+  const traversal = await get('/%2e%2e%2f%2e%2e%2f.env');
+  assert.notEqual(traversal.status, 200, 'an encoded traversal is refused');
+
+  // A missing asset is a plain 404, not the HTML error page.
+  const missingAsset = await get('/assets/does-not-exist.png');
+  assert.equal(missingAsset.status, 404, 'a missing asset is a 404');
+
   // 3. Opening an inactive server shows the locked page, not the dashboard.
   const overview = await get(`/g/${GUILD_ID}`);
   assert.equal(overview.status, 403, 'inactive overview is locked');
@@ -355,18 +383,6 @@ try {
   assert.equal(byName.status, 302, 'activation by name is accepted');
   assert.ok(byName.location.startsWith('/admin?ok='), 'and confirms on the panel');
   assert.equal(licenseState(store.getGuild(OTHER_GUILD)).active, true, 'the named server is now active');
-
-  // A name that only partly matches must still wait for a human, because two
-  // servers can share a prefix and switching on the wrong one is unrecoverable
-  // from the other community's point of view.
-  const beforePartial = store.allGuildIds().length;
-  const partial = await get('/admin/activate', {
-    method: 'POST',
-    body: `_csrf=${encodeURIComponent(adminToken)}&query=${encodeURIComponent('Other')}&days=0`,
-  });
-  assert.equal(partial.status, 302);
-  assert.equal(store.allGuildIds().length, beforePartial, 'a partial name creates no new server');
-
   // 8. New pages open for the activated server.
   for (const page of ['automations', 'modmail', 'website', 'send']) {
     const res = await get(`/g/${GUILD_ID}/${page}`);

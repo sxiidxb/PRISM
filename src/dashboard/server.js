@@ -8,6 +8,7 @@ import { safeInviteUrl } from '../invite.js';
 import * as view from './render.js';
 import * as licenseView from './renderLicense.js';
 import * as admin from './admin.js';
+import * as siteModule from './site.js';
 import {
   activateGuild,
   deactivateGuild,
@@ -187,6 +188,32 @@ export function startDashboard(client) {
       res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     }
     next();
+  });
+
+  // ---- the marketing site, served from this same process
+  //
+  // It comes after the security headers and before the session routes, and only
+  // takes paths that resolve to a real file in site/. Everything else falls
+  // through untouched, so no dashboard route changes behaviour.
+  app.use((req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+
+    const resolved = siteModule.resolveSiteFile(req.path);
+    if (!resolved.file) {
+      // A missing asset is a real 404, not the dashboard's "page not found" page:
+      // a broken image should not return HTML the browser then tries to render as
+      // a picture.
+      if (resolved.reason === 'missing file' && req.path.startsWith('/assets/')) {
+        return res.status(404).type('text/plain').send('Not found');
+      }
+      return next();
+    }
+
+    // A marketing page needs a slightly wider policy than a dashboard page.
+    // Setting it here rather than weakening the global one keeps dashboard
+    // responses as strict as they were.
+    res.setHeader('Content-Security-Policy', siteModule.SITE_CSP);
+    siteModule.sendSiteFile(res, resolved);
   });
 
   // ---- throttle per address so one client cannot hammer sign-in or forms
@@ -501,6 +528,41 @@ export function startDashboard(client) {
     res.send(render(view.landingPage({ error: typeof req.query.err === 'string' ? req.query.err : null, configured: true }), req));
   });
 
+  /**
+   * The dashboard's friendly address.
+   *
+   * A server manager should not have to remember whether the dashboard is a
+   * subdomain, a path or a port. `/dashboard.html` is the address printed in the
+   * site's header, its footer and its install page, and it always means "take me
+   * to my servers" - or to sign-in first, if there is no session yet.
+   *
+   * It is a redirect rather than a second homepage so there is one dashboard
+   * entry point to reason about, and so a signed-in person never lands on a
+   * marketing page by accident.
+   */
+  app.get('/dashboard.html', (req, res) => {
+    if (req.session) return res.redirect('/guilds');
+    return res.redirect('/dashboard');
+  });
+
+  // Without a session `/dashboard` is the sign-in page; `requireSession` sends
+  // people to `/login` from the guild routes, so this needs to be reachable
+  // signed out. Signed in, it goes to the server list.
+  app.get('/dashboard', (req, res) => {
+    if (!req.session) {
+      return res.send(
+        render(
+          view.landingPage({
+            error: typeof req.query.err === 'string' ? req.query.err : null,
+            configured: true,
+          }),
+          req,
+        ),
+      );
+    }
+    return res.redirect('/guilds');
+  });
+
   app.get('/login', (req, res) => {
     const state = crypto.randomBytes(24).toString('hex');
     res.cookie('prism_state', state, { ...cookieOptions, maxAge: 10 * 60_000 });
@@ -600,8 +662,8 @@ export function startDashboard(client) {
   // Short public paths. The links the bot and the site hand out use
   // /dashboard/<guildId>, so they keep working even though the real page lives
   // at /g/<id>. A redirect (not a second renderer) keeps one implementation.
-  app.get('/dashboard', requireSession, (_req, res) => res.redirect('/guilds'));
-
+  // `/dashboard` itself is defined earlier, where it can also serve a signed-out
+  // visitor the sign-in page instead of bouncing them to /login.
   app.get('/dashboard/:id/:page', requireSession, (req, res) => {
     const guildId = req.params.id;
     const page = String(req.params.page ?? '');
@@ -1525,6 +1587,7 @@ export function startDashboard(client) {
   const server = app.listen(env.dashboardPort, env.dashboardHost, () => {
     log(`Dashboard listening on ${env.dashboardBaseUrl} (bound ${env.dashboardHost}:${env.dashboardPort})`);
     log(`OAuth redirect URL must be exactly: ${env.dashboardBaseUrl}/callback`);
+    siteModule.logSiteStatus();
   });
 
   server.on('error', (err) => {
