@@ -7,6 +7,7 @@ import { canManage, exchangeCode, fetchGuilds, fetchUser, authorizeUrl } from '.
 import { safeInviteUrl } from '../invite.js';
 import * as view from './render.js';
 import * as licenseView from './renderLicense.js';
+import * as admin from './admin.js';
 import {
   activateGuild,
   deactivateGuild,
@@ -52,7 +53,16 @@ function safeEqual(a = '', b = '') {
 
 // Pages are rendered with the session's CSRF token inside every form.
 // Wrapping res.send here means no page can forget it.
-const render = (html, req) => view.withCsrf(html, req?.session?.csrf ?? '');
+/**
+ * Inject the CSRF token, and tell the shell whether to show the owner link.
+ *
+ * `isOwner` is decided here from the signed-in session against env.ownerId, never
+ * from anything in the payload, so a page renderer cannot accidentally grant it.
+ */
+const render = (html, req) =>
+  view.withCsrf(html, req?.session?.csrf ?? '', {
+    isOwner: Boolean(req?.session && isOwner(req.session.userId, env.ownerId)),
+  });
 
 const bool = (body, key) => ['on', 'true', '1'].includes(body?.[key]);
 const str = (body, key) => (typeof body?.[key] === 'string' ? body[key].trim() : '');
@@ -161,9 +171,17 @@ export function startDashboard(client) {
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
     res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), camera=(), payment=()');
     res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+    // A script that survives the CSP must be hashed. The picker polls /healthz so
+    // a page opened before the bot was added updates itself instead of sitting on
+    // "Not added" until the person thinks to reload.
+    const pickerScriptHash = `'sha256-${crypto
+      .createHash('sha256')
+      .update(view.GUILD_PICKER_SCRIPT)
+      .digest('base64')}'`;
+
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'none'; style-src 'unsafe-inline'; img-src https://cdn.discordapp.com data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'",
+      `default-src 'none'; style-src 'unsafe-inline'; img-src https://cdn.discordapp.com data:; script-src ${pickerScriptHash}; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'`,
     );
     if (secureCookies) {
       res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
@@ -302,8 +320,39 @@ export function startDashboard(client) {
     return res.status(403).send(render(view.errorPage('Owner only', 'This page is restricted to the bot owner.'), req));
   };
 
+  /**
+   * How long this process has been up, in the shortest honest form.
+   *
+   * Shown on the owner panel because "is the bot online" is the first question
+   * after a deploy, and a number that resets is easier to trust than a green dot.
+   */
+  const formatUptime = (bot) => {
+    const ms = bot?.uptime ?? 0;
+    if (!ms) return '—';
+    const minutes = Math.floor(ms / 60_000);
+    if (minutes < 60) return `${minutes}m`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 48) return `${hours}h ${minutes % 60}m`;
+    return `${Math.floor(hours / 24)}d ${hours % 24}h`;
+  };
+
   // ---- routes
   app.get('/healthz', (_req, res) => res.json({ ok: true, guilds: client.guilds.cache.size }));
+
+  /**
+   * Which of the signed-in person's servers the bot has just joined.
+   *
+   * The picker opens the invite in a new tab, so it cannot see that tab finish. It
+   * asks here instead and, as soon as one of the servers it is waiting on appears,
+   * sends the person straight to that server's dashboard. Only the caller's own
+   * manageable servers are ever reported, so this reveals nothing about the bot.
+   */
+  app.get('/api/joined', requireSession, (req, res) => {
+    const joined = req.session.guilds
+      .map((guild) => guild.id)
+      .filter((guildId) => client.guilds.cache.has(guildId));
+    res.json({ joined });
+  });
 
   // ================================================================ JSON API
   //
@@ -490,6 +539,10 @@ export function startDashboard(client) {
 
       res.cookie('prism_sid', sid, cookieOptions);
       log(`Dashboard sign-in: ${user.username} (${manageable.length} manageable guilds)`);
+
+      // One server? There is nothing to choose, so land on its page rather than a
+      // picker with a single card. That is the "log in and you are in" path.
+      if (manageable.length === 1) return res.redirect(`/g/${manageable[0].id}`);
       res.redirect('/guilds');
     } catch (err) {
       error('Dashboard OAuth failed', err.message);
@@ -524,6 +577,24 @@ export function startDashboard(client) {
         flash: flashOf(req),
       }), req),
     );
+  });
+
+  /**
+   * The one invite link the dashboard hands out: this server's, if the person
+   * manages one, or the plain invite otherwise.
+   *
+   * A separate route rather than embedding the URL in the page so the target can
+   * open in a new tab, which is what makes "sign in, add the bot, come back and
+   * the dashboard is already showing it" work: the dashboard tab stays put and
+   * refreshes itself.
+   */
+  app.get('/invite', requireSession, (req, res) => {
+    const guildId = typeof req.query.guild === 'string' ? req.query.guild : '';
+    const managed = req.session.guilds.some((guild) => guild.id === guildId);
+    const url = safeInviteUrl(managed ? { guildId, lockGuild: true } : {});
+
+    if (!url) return res.redirect('/setup-error');
+    return res.redirect(url);
   });
 
   // Short public paths. The links the bot and the site hand out use
@@ -1323,25 +1394,55 @@ export function startDashboard(client) {
   });
 
   // ---------------------------------------------------------------- owner admin
-  app.get('/admin', requireSession, requireOwner, (req, res) => {
-    const guilds = [...client.guilds.cache.values()]
-      .map((guild) => ({
-        id: guild.id,
-        name: guild.name,
-        memberCount: guild.memberCount,
-        license: licenseState(client.store.getGuild(guild.id)),
-      }))
-      .sort((a, b) => b.memberCount - a.memberCount);
+  app.get('/admin', requireSession, requireOwner, async (req, res) => {
+    const guilds = admin.adminGuildRows(client, client.store);
+
+    // An id or name typed into the activate form. It is resolved but not applied
+    // here: the page then shows the real name next to the id and offers a button.
+    // That extra step is what stops the wrong server being switched on by a typo.
+    let target = null;
+    const query = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    if (query) {
+      target = await admin.resolveGuildTarget({ query, client });
+      target.activated = false;
+    }
 
     res.send(render(
-      licenseView.adminPage({
+      admin.adminPage({
         user: req.session,
         guilds,
         requests: client.store.listRequests({ status: 'pending' }),
         audit: client.store.listAudit({ limit: 40 }),
         flash: flashOf(req),
+        target,
+        stats: { uptime: formatUptime(client) },
       }), req),
     );
+  });
+
+  // Activating straight from a typed id or name, as one step. The confirmation
+  // form on /admin posts here, and so does anything that already has the id.
+  app.post('/admin/activate', requireSession, requireOwner, async (req, res) => {
+    const query = String(req.body?.query ?? req.body?.guild ?? '').trim();
+    const days = num(req.body, 'days', 0, 3650, 30);
+
+    const target = await admin.resolveGuildTarget({ query, client });
+    if (target.error) {
+      return res.redirect(`/admin?err=${encodeURIComponent(target.error)}`);
+    }
+
+    activateGuild(client.store, target.id, {
+      actorId: req.session.userId,
+      actorTag: req.session.username,
+      source: 'admin-panel',
+      days,
+      note: target.name ? `activated by name: ${target.name}` : 'activated by id',
+    });
+
+    // A server the bot is not in yet is renamed by id only; the confirmation says
+    // so rather than pretending it is running somewhere it has not been invited.
+    const label = target.name ?? target.id;
+    res.redirect(`/admin?ok=${encodeURIComponent(`${label} is switched on.`)}`);
   });
 
   app.post('/admin/guild/:id/activate', requireSession, requireOwner, (req, res) => {

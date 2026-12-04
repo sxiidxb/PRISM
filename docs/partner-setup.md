@@ -94,6 +94,21 @@ what keeps the bot out of servers nobody asked for.
 
 Approving activates that server only. There is no self-service key.
 
+### Or activate it yourself, by id or name
+
+`/admin` has a **Find server** box. Type the server id and press **Find server**, or
+type its name if the bot is already in it. The page shows the server it found and asks
+for confirmation before switching anything on, so a typo cannot activate the wrong
+community.
+
+An id works even for a server the bot has not been invited to. That pre-approves it, so
+the invite a manager sends afterwards lands on an already-active server. Those rows stay
+in the table, labelled *Not invited yet*, until the bot actually joins.
+
+A name matches only servers the bot is in, and only when it is unambiguous: a full name
+(ignoring case) wins, and a partial name is accepted only if exactly one server matches.
+If two do, nothing changes and both are listed with their ids.
+
 ## 6. What the scanner does on join
 
 `Events.GuildCreate` runs a scan two seconds after the join, because Discord's

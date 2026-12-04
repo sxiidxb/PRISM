@@ -26,6 +26,7 @@ import {
 } from './automation/message.js';
 import { startFeedPoller, startPurgeWorker } from './services/feedPoller.js';
 import { startScheduler } from './services/scheduler.js';
+import { keepaliveTarget, loginWithRetry, startKeepalive } from './services/keepalive.js';
 import { runJoinFlow, describeJoin, shouldAnnounce, neverActivated } from './services/joinFlow.js';
 import { licenseState } from './licensing.js';
 import { EmbedBuilder } from 'discord.js';
@@ -201,6 +202,20 @@ client.once(Events.ClientReady, async (ready) => {
 
   client.dashboard = startDashboard(client);
 
+  // A host that sleeps the process when idle makes the bot look offline. Pinging
+  // our own public health endpoint is enough traffic to stop that. It is skipped
+  // when only a local address is known, because nothing outside could reach it.
+  const keepalive = keepaliveTarget({
+    dashboardBaseUrl: env.dashboardBaseUrl,
+    publicSiteUrl: env.publicSiteUrl,
+  });
+  if (keepalive.url) {
+    client.stopKeepalive = startKeepalive({ url: keepalive.url });
+    log(`Keepalive: pinging ${keepalive.url} every 4 minutes so the host does not idle-stop.`);
+  } else {
+    warn(`Keepalive is off: ${keepalive.reason}. If your host sleeps idle services, the bot will go offline.`);
+  }
+
   // Print the two addresses that must match Discord's developer portal. A
   // mismatch here is the cause of almost every "sign-in is broken" report, and
   // an exact string is far easier to compare than a guess.
@@ -317,6 +332,7 @@ async function shutdown(signal) {
   if (shuttingDown) return;
   shuttingDown = true;
   log(`${signal} received, saving data and shutting down.`);
+  client.stopKeepalive?.();
   client.raid?.stop();
   client.dashboard?.close?.();
   for (const stop of client.jobs ?? []) {
@@ -339,12 +355,27 @@ async function shutdown(signal) {
 process.on('SIGINT', () => shutdown('SIGINT'));
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 
-client.login(env.token).catch((err) => {
+/**
+ * Login failures split in two. A rejected token or a disabled intent will be
+ * rejected identically on every attempt, and retrying only hides the message the
+ * owner needs to see; a network or DNS failure during boot is worth waiting out.
+ * The retry exists so a host that does not restart the process is not left with a
+ * bot that never came online.
+ */
+const fatalLogin = (message) =>
+  /invalid token|tokeninvalid|disallowed intents|unauthorized|401/i.test(String(message ?? ''));
+
+loginWithRetry(() => client.login(env.token), {
+  shouldRetry: (err) => !fatalLogin(err?.message),
+  onRetry: (waitMs, err) => warn(`Login attempt failed (${err.message}); retrying in ${Math.round(waitMs / 1000)}s.`),
+}).catch((err) => {
   error('Login failed:', err.message);
   if (/disallowed intents/i.test(err.message)) {
     error(
       'Enable "Message Content" and "Server Members" under Bot -> Privileged Gateway Intents in the Developer Portal.',
     );
+  } else if (fatalLogin(err.message)) {
+    error('The token was rejected. Rotate it in the Developer Portal and update DISCORD_TOKEN in .env.');
   }
   process.exit(1);
 });

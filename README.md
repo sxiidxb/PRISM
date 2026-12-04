@@ -39,6 +39,24 @@ Module defaults are per server and only matter once the server is active.
 5. The owner can also activate directly with `/prism-activate guild_id:… days:…`,
    extend, deactivate, or make PRISM leave.
 
+### Activating from the owner panel
+
+Open `/admin` while signed in as `OWNER_DISCORD_ID`. There is a **Find server** box that
+takes an id or a name:
+
+- **An id** always works, even for a server PRISM is not in yet. That pre-approves the
+  server, so the invite a manager sends later lands on an already-active server.
+- **A name** matches only servers PRISM is already in. A full name (ignoring case) wins
+  outright; a partial name is accepted only if exactly one server matches. If several
+  match, or none do, nothing is switched on and the page lists what it found.
+
+A lookup shows the server it found and asks for confirmation before changing anything, so
+a typo cannot switch on the wrong community. After one successful activation the audit log
+records who did it and for how long.
+
+The same page lists every server with its status, end date, member count and uptime, plus
+the pending activation requests.
+
 There are no self-service keys. Only the owner can make a server active.
 
 Every activation, deactivation, extension, request and forced leave is written to an
@@ -96,6 +114,13 @@ still waits for the owner to approve it, which is the consent gate.
 - Enable **Message Content** and **Server Members** intents, or detection and the join
   gate stay silent.
 - Invite with `bot` and `applications.commands` scopes.
+- Set `PUBLIC_SITE_URL` or `DASHBOARD_BASE_URL` to the bot's public address. PRISM pings
+  its own `/healthz` every four minutes, which is enough traffic to stop free hosts from
+  sleeping an idle process. On a local-only address the keepalive is skipped, because
+  nothing outside could reach it.
+- The bot retries a login that failed on a network error (up to six tries over about
+  four minutes) instead of exiting. A rejected token is not retried, so a wrong token
+  still reports itself immediately.
 
 ---
 
@@ -121,7 +146,8 @@ src/store.js               JSON store: guild configs, cases, requests, audit
 src/licensing.js           activation state, owner check, requests
 src/dashboard/server.js    Express app, OAuth, routes, gating
 src/dashboard/render.js    shared layout and page templates
-src/dashboard/renderLicense.js  locked, activation and owner pages
+src/dashboard/renderLicense.js  locked and activation pages
+src/dashboard/admin.js     owner panel: activate by id or name, requests, audit
 src/handlers/              message, member, interaction handling
 src/commands/              slash commands, grouped by module
 scripts/                   icon/site build, tests, publish

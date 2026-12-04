@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import * as view from '../src/dashboard/render.js';
 import * as license from '../src/dashboard/renderLicense.js';
+import * as admin from '../src/dashboard/admin.js';
 import * as features from '../src/dashboard/renderFeatures.js';
 import { DEFAULT_GUILD_CONFIG } from '../src/store.js';
 
@@ -51,8 +52,11 @@ const pages = {
   modulesPage: license.modulesPage({ user, guild, config, license: licenseState }),
   activationPage: license.activationPage({ user, guild, config, license: licenseState }),
   lockedPage: license.lockedPage({ user, guild, license: { active: false, status: 'inactive' }, pendingRequest: null }),
-  adminPage: license.adminPage({
-    user, guilds: [guild], requests: [], audit: [],
+  adminPage: admin.adminPage({
+    user,
+    guilds: [guild],
+    requests: [],
+    audit: [],
   }),
   automationsPage: features.automationsPage({ user, guild, config, channels: [], voiceChannels: [] }),
   modmailPage: features.modmailPage({ user, guild, config, channels: [], roles: [], threads: [] }),

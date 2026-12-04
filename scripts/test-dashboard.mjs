@@ -219,16 +219,40 @@ try {
   assert.ok(picker.text.includes('Waiting for owner'), 'picker shows waiting state');
   assert.ok(!picker.text.includes('Not activated'), 'old wording is gone');
 
-  // 2a. A server where the user can manage but PRISM is absent offers a real
-  // invite, built from CLIENT_ID, with the full permission list.
+  // 2a. A server where the user can manage but PRISM is absent offers an add
+  // button. It goes through /invite, which redirects to a real invite built from
+  // CLIENT_ID with the full permission list, so the target opens in a new tab and
+  // the picker stays put to notice the join.
   assert.ok(picker.text.includes('Invite target'), 'manageable server without the bot is listed');
-  assert.ok(picker.text.includes(`guild_id=${INVITE_GUILD}`), 'invite pre-selects that server');
-  assert.ok(picker.text.includes('disable_guild_select=true'), 'invite locks the server choice');
-  assert.ok(picker.text.includes('permissions=1426899594486'), 'invite asks for the full permission set');
-  assert.ok(picker.text.includes('scope=bot+applications.commands') || picker.text.includes('scope=bot%20applications.commands'), 'invite includes the command scope');
+  assert.ok(picker.text.includes(`/invite?guild=${INVITE_GUILD}`), 'the add button goes through /invite for that server');
+
+  const inviteRedirect = await get(`/invite?guild=${INVITE_GUILD}`);
+  assert.equal(inviteRedirect.status, 302, '/invite redirects to Discord');
+  const inviteUrl = new URL(inviteRedirect.location);
+  assert.equal(inviteUrl.host, 'discord.com', 'the invite is on discord.com');
+  assert.equal(inviteUrl.searchParams.get('guild_id'), INVITE_GUILD, 'invite pre-selects that server');
+  assert.equal(inviteUrl.searchParams.get('disable_guild_select'), 'true', 'invite locks the server choice');
+  assert.equal(inviteUrl.searchParams.get('permissions'), '1426899594486', 'invite asks for the full permission set');
+  assert.match(inviteUrl.searchParams.get('scope'), /bot/, 'invite includes the bot scope');
+  assert.match(inviteUrl.searchParams.get('scope'), /applications\.commands/, 'invite includes the command scope');
   assert.ok(!picker.text.includes('install.html'), 'no invite points at a static page');
   assert.ok(!picker.text.includes('Someone else'), 'a server without Manage Server is hidden');
   assert.ok(!picker.text.includes(NO_ACCESS_GUILD), 'no-add server id is not rendered');
+
+  // 2a-ii. The picker knows which cards are still missing the bot, and carries a
+  // polling script so adding it in the other tab lands on the dashboard by itself.
+  assert.ok(picker.text.includes(`data-guild="${INVITE_GUILD}" data-missing="1"`), 'the missing server is marked for polling');
+  assert.ok(!picker.text.includes(`data-guild="${OTHER_GUILD}" data-missing`), 'a server with the bot is not marked');
+  assert.ok(picker.text.includes('/api/joined'), 'the picker polls for the join');
+  assert.ok(picker.text.includes('<script>'), 'the picker ships its polling script');
+
+  // 2a-iii. /api/joined reports only the caller's own servers the bot has joined.
+  const joined = await get('/api/joined');
+  assert.equal(joined.status, 200, 'joined endpoint answers');
+  const joinedBody = JSON.parse(joined.text);
+  assert.ok(joinedBody.joined.includes(GUILD_ID), 'a joined server is reported');
+  assert.ok(!joinedBody.joined.includes(INVITE_GUILD), 'a server without the bot is not reported');
+  assert.ok(!joinedBody.joined.includes(NO_ACCESS_GUILD), 'someone else\'s server is not reported');
 
   // 2b. A missing CLIENT_ID must explain itself, not render a dead link.
   const setupError = await get('/setup-error');
@@ -273,8 +297,29 @@ try {
   const admin = await get('/admin');
   assert.equal(admin.status, 200, 'owner reaches /admin');
   assert.ok(admin.text.includes('Activation requests'), 'admin shows requests');
+  assert.ok(admin.text.includes('Activate a server'), 'admin offers activation by id or name');
+  assert.ok(admin.text.includes('name="q"'), 'the activate form takes a query');
 
   const adminToken = csrfFrom(admin.text);
+
+  // 5a. A name that matches nothing must not activate anything by accident.
+  const beforeNoMatch = licenseState(store.getGuild(INVITE_GUILD)).active;
+  const noMatch = await get('/admin/activate', {
+    method: 'POST',
+    body: `_csrf=${encodeURIComponent(adminToken)}&query=${encodeURIComponent('No Such Server Here')}&days=0`,
+  });
+  assert.equal(noMatch.status, 302);
+  assert.ok(noMatch.location.includes('/admin?err='), 'an unknown name is reported as an error');
+  assert.equal(licenseState(store.getGuild(INVITE_GUILD)).active, beforeNoMatch, 'nothing was switched on');
+
+  // 5b. Without a CSRF token the route must refuse, owner or not.
+  const forgedActivate = await get('/admin/activate', {
+    method: 'POST',
+    body: `query=${encodeURIComponent('Other server')}&days=0`,
+  });
+  assert.equal(forgedActivate.status, 403, 'activation without a CSRF token is refused');
+
+  // 5c. Approving the pending request.
   const requestId = pendingRequestFor(store, GUILD_ID).id;
   const approved = await get(`/admin/request/${requestId}/approve`, {
     method: 'POST',
@@ -299,6 +344,28 @@ try {
   });
   assert.equal(activateAttempt.status, 404, 'self-activation route does not exist');
   assert.equal(licenseState(store.getGuild(OTHER_GUILD)).active, false, 'key did nothing');
+
+  // 7a. Activating purely by typing the server name. This is the owner's stated
+  // workflow, so it is exercised for real rather than only in the renderer test.
+  // It comes after the lock assertions above because it changes that state.
+  const byName = await get('/admin/activate', {
+    method: 'POST',
+    body: `_csrf=${encodeURIComponent(adminToken)}&query=${encodeURIComponent('Other server')}&days=0`,
+  });
+  assert.equal(byName.status, 302, 'activation by name is accepted');
+  assert.ok(byName.location.startsWith('/admin?ok='), 'and confirms on the panel');
+  assert.equal(licenseState(store.getGuild(OTHER_GUILD)).active, true, 'the named server is now active');
+
+  // A name that only partly matches must still wait for a human, because two
+  // servers can share a prefix and switching on the wrong one is unrecoverable
+  // from the other community's point of view.
+  const beforePartial = store.allGuildIds().length;
+  const partial = await get('/admin/activate', {
+    method: 'POST',
+    body: `_csrf=${encodeURIComponent(adminToken)}&query=${encodeURIComponent('Other')}&days=0`,
+  });
+  assert.equal(partial.status, 302);
+  assert.equal(store.allGuildIds().length, beforePartial, 'a partial name creates no new server');
 
   // 8. New pages open for the activated server.
   for (const page of ['automations', 'modmail', 'website', 'send']) {

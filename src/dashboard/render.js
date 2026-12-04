@@ -17,8 +17,19 @@ export function esc(value) {
 // Every page is built from templates that carry the session's CSRF token.
 // Without this swap the token would stay as the literal "{{CSRF}}" and every
 // save would be rejected as forged.
-function withCsrf(html, token) {
-  return html.split('{{CSRF}}').join(esc(token ?? ''));
+/**
+ * Fill in per-request placeholders.
+ *
+ * `CSRF` is the only stateful one. `OWNER_NAV` is a small markup fragment rather
+ * than a boolean because the header is assembled before this runs; keeping it here
+ * means every page gets the owner link without each renderer passing it through.
+ */
+function withCsrf(html, token, { isOwner = false } = {}) {
+  return html
+    .split('{{CSRF}}')
+    .join(esc(token ?? ''))
+    .split('<!--OWNER_LINK-->')
+    .join(isOwner ? '<a href="/admin">Owner panel</a>' : '');
 }
 
 const STYLE = `
@@ -83,6 +94,9 @@ table{width:100%;border-collapse:collapse;font-size:14px}
 th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
 th{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.06em}
 code{background:#171210;border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:13px}
+/* A date or an id in a table is read as one thing, so it must not break across
+   lines. Wrapping there looked like two rows on the owner panel. */
+td.nowrap,td code,th.nowrap{white-space:nowrap}
 .sev-critical{color:#ff8a8a;font-weight:700}
 .sev-high{color:#ffb066;font-weight:700}
 .sev-medium{color:var(--amber);font-weight:700}
@@ -100,7 +114,15 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:0 0 30px}
 @media (max-width:600px){main{padding:22px 14px 48px}.hero{padding:24px}}
 `;
 
-function shell({ title, body, user }) {
+/**
+ * The page frame.
+ *
+ * `script` is opt-in and only ever a string this codebase wrote; nothing from a
+ * request reaches it. A page without one renders exactly as before, which keeps
+ * the strict CSP in server.js meaningful: only pages that ship a small inline
+ * script need the hash for it.
+ */
+function shell({ title, body, user, script = null }) {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)} · PRISM</title><style>${STYLE}</style></head>
@@ -109,12 +131,13 @@ function shell({ title, body, user }) {
   <a class="brand" href="/guilds"><span class="ring">P</span> PRISM</a>
   <div class="who">${
     user
-      ? `<span>${esc(user.username)}</span><a href="/logout">Sign out</a>`
+      ? `<span>${esc(user.username)}</span><!--OWNER_LINK--><a href="/logout">Sign out</a>`
       : '<a href="/login">Sign in with Discord</a>'
   }</div>
 </header>
 <main>${body}</main>
 <footer>PRISM · /ˈprɪzəm/ · scans for violations with quiet, focused precision</footer>
+${script ? `<script>${script}</script>` : ''}
 </body></html>`;
 }
 
@@ -194,18 +217,21 @@ export function landingPage({ error, configured }) {
 }
 
 export function guildPickerPage({ user, guilds, botGuildIds, licenses = {}, flash, inviteBase }) {
-  // inviteBase is null when CLIENT_ID is not configured. Rendering an empty
-  // href would send people to the current page, so say what is wrong instead.
+  // The add button goes through /invite so the target opens in a new tab and this
+  // page stays put. It then polls, so the card flips from "Not added" to "Manage"
+  // on its own instead of needing a manual refresh the person will not know to do.
   const inviteFor = (guildId) =>
     inviteBase
-      ? `<a class="btn secondary" href="${esc(`${inviteBase}&guild_id=${guildId}&disable_guild_select=true`)}" target="_blank" rel="noopener noreferrer">Add PRISM</a>`
+      ? `<a class="btn secondary" href="/invite?guild=${esc(guildId)}" target="_blank" rel="noopener noreferrer">Add PRISM</a>`
       : '<a class="btn secondary" href="/setup-error">Add PRISM</a>';
 
   const cards = guilds.length
     ? guilds
         .map(
           (guild) => `
-      <div class="card guildcard">
+      <div class="card guildcard" data-guild="${esc(guild.id)}"${
+        botGuildIds.has(guild.id) ? '' : ' data-missing="1"'
+      }>
         <div class="name">${
           guild.icon
             ? `<img src="https://cdn.discordapp.com/icons/${guild.id}/${guild.icon}.png?size=64" alt="">`
@@ -225,17 +251,72 @@ export function guildPickerPage({ user, guilds, botGuildIds, licenses = {}, flas
         .join('')
     : '<div class="card"><p class="muted" style="margin:0">No servers where you have Manage Server.</p></div>';
 
+  // Only poll when something is missing, so a fully set-up account is not making
+  // requests in the background for no reason.
+  const missing = guilds.some((guild) => !botGuildIds.has(guild.id));
+
   return shell({
     title: 'Your servers',
     user,
     body: `
 <h1>Choose a server</h1>
-<p class="sub">Settings apply instantly and do not need a restart. Servers without PRISM get an Add button; once it is in, the same button becomes Manage.</p>
+<p class="sub">Settings apply instantly and do not need a restart. Servers without PRISM get an Add button; once it is in, the same card becomes Manage.</p>
 ${flashHtml(flash)}
 ${inviteBase ? '' : '<div class="banner bad">CLIENT_ID is not set, so PRISM cannot build an invite link. Add it to .env and restart.</div>'}
-<div class="grid">${cards}</div>`,
+<div class="grid">${cards}</div>
+${
+  missing
+    ? '<p class="muted" id="picker-hint">Added PRISM in the other tab? This page checks again by itself.</p>'
+    : ''
+}`,
+    script: missing ? GUILD_PICKER_SCRIPT : null,
   });
 }
+
+/**
+ * A script for the server picker.
+ *
+ * The add button opens Discord in a new tab, so this page cannot see the invite
+ * finish. It asks /api/joined instead, and as soon as one of the servers it was
+ * waiting on has the bot, it goes straight to that server's dashboard. That is the
+ * "add it, and the dashboard opens" path the owner asked for.
+ */
+export const GUILD_PICKER_SCRIPT = `
+(function () {
+  var hint = document.getElementById('picker-hint');
+  if (!hint) return;
+
+  // Only the cards on this page that still lack the bot. A server that is already
+  // set up must never cause a jump, so the marker is explicit rather than a
+  // colour class that "Waiting for owner" also uses.
+  var waiting = Array.prototype.map
+    .call(document.querySelectorAll('[data-missing]'), function (node) {
+      return node.getAttribute('data-guild');
+    })
+    .filter(Boolean);
+
+  if (!waiting.length) return;
+
+  var tries = 0;
+  var timer = setInterval(function () {
+    tries += 1;
+    if (tries > 100) return clearInterval(timer);
+    fetch('/api/joined', { credentials: 'same-origin' })
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (data) {
+        if (!data || !Array.isArray(data.joined)) return;
+        for (var i = 0; i < waiting.length; i += 1) {
+          if (data.joined.indexOf(waiting[i]) !== -1) {
+            clearInterval(timer);
+            location.href = '/g/' + waiting[i];
+            return;
+          }
+        }
+      })
+      .catch(function () {});
+  }, 3000);
+})();
+`;
 
 export function overviewPage({ user, guild, config, stats, flash, license }) {
   const severityRows = Object.entries(stats.bySeverity)
