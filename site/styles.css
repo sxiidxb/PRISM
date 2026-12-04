@@ -472,3 +472,24 @@ footer { border-top: 1px solid var(--line); padding: 28px 0 40px; font-size: 12p
 }
 
 #features, #order, #start, #safety, #top { scroll-margin-top: 60px; }
+
+/* ---- feature list (site/features.html) ---- */
+.fx { padding-top: 120px; padding-bottom: 96px; }
+.fx h1 { font-size: clamp(34px, 5vw, 56px); line-height: 1.06; letter-spacing: -0.03em; margin-bottom: 20px; }
+.fx h2 { font-size: clamp(24px, 3vw, 34px); letter-spacing: -0.02em; margin: 64px 0 14px; }
+.fx p { color: var(--muted, rgba(29,29,31,.72)); max-width: 68ch; line-height: 1.6; }
+.fx-counts { margin: 22px 0 8px; font-size: 14px; letter-spacing: 0.01em; color: var(--muted, rgba(29,29,31,.6)); }
+.fx-counts strong { color: #1d1d1f; }
+.fx-cmds { list-style: none; margin: 26px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 2px; border: 1px solid var(--line, rgba(0,0,0,.09)); border-radius: 18px; overflow: hidden; }
+.fx-cmds li { display: flex; flex-direction: column; gap: 3px; padding: 14px 18px; background: #fff; border-bottom: 1px solid var(--line, rgba(0,0,0,.07)); }
+.fx-cmds code { font: 600 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: #1d1d1f; background: none; padding: 0; border-radius: 0; }
+.fx-cmds span { font-size: 13px; color: rgba(29,29,31,.66); line-height: 1.45; }
+.fx-group { border-top: 1px solid var(--line, rgba(0,0,0,.09)); padding-top: 22px; margin-top: 26px; }
+.fx-group h3 { font-size: 17px; letter-spacing: -0.01em; margin: 0 0 6px; }
+.fx-toggles { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.fx-toggles li { font-size: 12.5px; color: rgba(29,29,31,.72); background: #f5f5f7; border-radius: 999px; padding: 5px 12px; }
+.fx-toggles code { font: 600 11.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: #1d1d1f; margin-right: 2px; background: none; padding: 0; }
+.fx-not { max-width: 70ch; }
+.fx-not li { margin-bottom: 12px; line-height: 1.6; color: rgba(29,29,31,.72); }
+.fx-not strong { color: #1d1d1f; }
+@media (max-width: 560px) { .fx { padding-top: 96px; } .fx-cmds { grid-template-columns: 1fr; border-radius: 14px; } }

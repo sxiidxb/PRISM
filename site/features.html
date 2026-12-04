@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Every feature in PRISM</title>
+<meta name="description" content="A complete, generated list of what PRISM actually does: 46 commands, 54 automations and the services behind them.">
+<link rel="icon" href="favicon.ico">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="nav"><div class="nav-inner"><a class="brand" href="index.html"><img src="assets/logo/prism-mark.svg" alt="" width="22" height="22"><span>PRISM</span></a>
+<nav class="nav-links"><a href="index.html">Home</a><a href="questions.html">Questions</a><a href="privacy.html">Privacy</a></nav></div></header>
+<main class="wrap fx">
+<h1>Every feature,<br><span class="grad">listed from the code.</span></h1>
+<p class="lede">This page is generated from PRISM's own source. If something is not here, it is not in the bot.</p>
+<p class="fx-counts"><strong>46</strong> commands · <strong>54</strong> automations · <strong>23</strong> background services · <strong>8</strong> enforceable rule types · <strong>7</strong> server purposes</p>
+
+<h2>Commands</h2>
+<p>Every one of these is registered with Discord and checked against whether the server is active.</p>
+<ul class="fx-cmds"><li><code>/announce</code><span>Post a clean announcement embed</span></li><li><code>/avatar</code><span>Show a member’s avatar</span></li><li><code>/ban</code><span>Ban a member</span></li><li><code>/case</code><span>Browse PRISM moderation cases</span></li><li><code>/clear</code><span>Delete recent messages</span></li><li><code>/config</code><span>Review or change PRISM settings for this server</span></li><li><code>/giveaway</code><span>Start a giveaway in this channel</span></li><li><code>/help</code><span>What PRISM can do and how to open the dashboard</span></li><li><code>/kick</code><span>Kick a member</span></li><li><code>/leaderboard</code><span>Top members by XP</span></li><li><code>/mm-areply</code><span>Reply to ModMail without showing your name</span></li><li><code>/mm-close</code><span>Close the ModMail conversation in this channel</span></li><li><code>/mm-reply</code><span>Reply to the ModMail conversation in this channel</span></li><li><code>/mm-snippet</code><span>Reply with a saved snippet</span></li><li><code>/mm-snippet-add</code><span>Save a reusable ModMail reply</span></li><li><code>/modmail</code><span>Open a private conversation with the staff of this server</span></li><li><code>/modmail-setup</code><span>Turn ModMail on for this server</span></li><li><code>/ping</code><span>Check that PRISM is awake</span></li><li><code>/poll</code><span>Start a quick reaction poll</span></li><li><code>/prism</code><span>Open the PRISM dashboard for this server</span></li><li><code>/prism-activate</code><span>Owner only: activate a server licence</span></li><li><code>/prism-build</code><span>Describe a server and PRISM builds the roles, channels and tickets</span></li><li><code>/prism-cmds</code><span>List every PRISM command, grouped by category</span></li><li><code>/prism-deactivate</code><span>Owner only: deactivate a server licence</span></li><li><code>/prism-help</code><span>A short guide to setting up and using PRISM</span></li><li><code>/prism-leave</code><span>Owner only: make PRISM leave a server</span></li><li><code>/prism-scan</code><span>Read this server and suggest PRISM settings from what already exists</span></li><li><code>/prism-stats</code><span>Owner only: bot and activation overview</span></li><li><code>/purge</code><span>Bulk delete recent messages</span></li><li><code>/rank</code><span>Show your XP and level</span></li><li><code>/remind</code><span>Set a reminder</span></li><li><code>/report</code><span>Report a message to the server staff</span></li><li><code>/rolepanel</code><span>Post a button role panel</span></li><li><code>/say</code><span>Send a message as PRISM</span></li><li><code>/scan</code><span>Test how PRISM classifies a piece of text</span></li><li><code>/schedule</code><span>Post an announcement at a later time</span></li><li><code>/schedule-cancel</code><span>Cancel a scheduled post</span></li><li><code>/schedule-list</code><span>List scheduled posts for this server</span></li><li><code>/serverinfo</code><span>Show information about this server</span></li><li><code>/setup</code><span>Turn on PRISM protection and pick an enforcement preset</span></li><li><code>/slowmode</code><span>Set the channel slowmode</span></li><li><code>/stats</code><span>Moderation activity for the last 7 days</span></li><li><code>/suggestion</code><span>Approve or decline a suggestion in the suggestions channel</span></li><li><code>/ticket-setup</code><span>Post the support ticket panel</span></li><li><code>/timeout</code><span>Timeout a member</span></li><li><code>/userinfo</code><span>Show information about a member</span></li></ul>
+
+<h2>Automations</h2>
+<p>Each of these is a switch in the dashboard, off until you turn it on.</p>
+<section class="fx-group">
+      <h3>Security and auto-mod</h3>
+      <p>The protections that run without anyone watching: raid and nuke defence, spam, invites, caps, duplicate messages, mass mentions, phishing and new-account screening.</p>
+      <ul class="fx-toggles"><li><code>antiRaid</code> Anti-raid join guard</li><li><code>antiRaid.joins</code> Joins before a raid is declared</li><li><code>antiRaid.seconds</code> Within this many seconds</li><li><code>newAccountFilter</code> New account filter</li><li><code>newAccountFilter.days</code> Minimum account age in days</li><li><code>newAccountFilter.action</code> What to do with them</li><li><code>antiNuke</code> Anti-nuke guard</li><li><code>antiNuke.threshold</code> Actions before a warning</li><li><code>antiNuke.windowSeconds</code> Within this many seconds</li><li><code>spam</code> Spam and flood filter</li><li><code>spam.messages</code> Messages allowed</li><li><code>spam.seconds</code> In this many seconds</li><li><code>spam.minutes</code> Timeout length in minutes</li><li><code>duplicate</code> Repeated message filter</li><li><code>duplicate.count</code> Repeats before removal</li><li><code>massMention</code> Mass mention filter</li><li><code>massMention.limit</code> Mentions allowed</li><li><code>caps</code> All-caps filter</li><li><code>caps.percent</code> Percent uppercase</li><li><code>caps.minLength</code> Only messages longer than</li><li><code>invites</code> Block other server invites</li><li><code>phishing</code> Block known scam link shapes</li></ul>
+    </section><section class="fx-group">
+      <h3>Bypasses and channel rules</h3>
+      <p>Who and where the automations never touch. A staff role here is exempt from every filter.</p>
+      <ul class="fx-toggles"><li><code>automod.bypassRoleIds</code> Roles automations ignore</li><li><code>automod.bypassChannelIds</code> Channels automations ignore</li><li><code>automod.mediaOnlyChannelIds</code> Media-only channels</li></ul>
+    </section><section class="fx-group">
+      <h3>Onboarding and roles</h3>
+      <p>What happens the moment someone joins, before they can post.</p>
+      <ul class="fx-toggles"><li><code>boostThanks</code> Thank people for boosting</li><li><code>boostThanks.channelId</code> Boost thank-you channel</li></ul>
+    </section><section class="fx-group">
+      <h3>Channels and messages</h3>
+      <p>Behaviour that belongs to a channel or a message: slowmode, auto-threads, starboard, sticky notes, auto-purge and auto-publish.</p>
+      <ul class="fx-toggles"><li><code>sticky</code> Sticky message</li><li><code>sticky.channelId</code> Sticky channel</li><li><code>sticky.message</code> Sticky text</li><li><code>sticky.every</code> Repost after this many messages</li><li><code>autoThread</code> Create a thread on every message</li><li><code>autoThread.channelIds</code> Channels to thread</li><li><code>autoPublish</code> Auto-publish announcement posts</li><li><code>autoReact</code> Auto-react to new messages</li><li><code>autoReact.emojis</code> Reactions (up to 3)</li><li><code>starboard</code> Starboard</li><li><code>starboard.channelId</code> Starboard channel</li><li><code>starboard.threshold</code> Reactions needed</li><li><code>starboard.emoji</code> Reaction to count</li><li><code>autoPurge</code> Auto-purge old messages</li><li><code>autoPurge.channelIds</code> Channels to clean</li><li><code>autoPurge.afterHours</code> Delete messages older than (hours)</li></ul>
+    </section><section class="fx-group">
+      <h3>Voice</h3>
+      <p>Temporary voice channels that disappear when the last person leaves, and XP for time spent talking.</p>
+      <ul class="fx-toggles"><li><code>voiceCreate</code> Join-to-create voice channels</li><li><code>voiceCreate.channelId</code> Hub channel people join</li><li><code>voiceCreate.categoryId</code> Where new rooms appear</li><li><code>voiceCreate.nameTemplate</code> Room name</li><li><code>voiceXp</code> Voice XP</li><li><code>voiceXp.perMinute</code> XP per minute</li></ul>
+    </section><section class="fx-group">
+      <h3>Scheduled and feeds</h3>
+      <p>Things that happen on a timer rather than on an event: bump reminders, scheduled posts and feed polling.</p>
+      <ul class="fx-toggles"><li><code>bumpReminder</code> Bump reminder</li><li><code>bumpReminder.channelId</code> Reminder channel</li><li><code>bumpReminder.everyHours</code> Remind every (hours)</li><li><code>backups</code> Nightly settings backup</li><li><code>scheduled</code> Scheduled posts and giveaways</li></ul>
+    </section>
+
+<h2>What is deliberately not here</h2>
+<ul class="fx-not">
+<li><strong>Image generation.</strong> The server builder draws a monogram from the name. There is no image model, so it cannot draw artwork from a description.</li>
+<li><strong>Reading another bot's private database.</strong> PRISM can read what any bot leaves visible in your server — channels, roles and settings it posts — and nothing else.</li>
+<li><strong>Understanding arbitrary prose.</strong> The rules reader recognises a fixed set of rule types and quotes the line it came from. Anything else is listed as read but not enforceable instead of being guessed at.</li>
+</ul>
+<p><a class="link" href="index.html">Back to the front page <span aria-hidden="true">→</span></a></p>
+</main>
+<footer><div class="wrap"><div class="foot-top"><a class="brand" href="index.html"><img src="assets/logo/prism-mark.svg" alt="" width="20" height="20"><span>PRISM</span></a>
+<nav class="foot-links" aria-label="Footer"><a href="index.html">Home</a><a href="features.html">Features</a><a href="questions.html">Questions</a><a href="terms.html">Terms</a><a href="privacy.html">Privacy</a></nav></div>
+<p class="copy">© 2026 PRISM</p></div></footer>
+</body>
+</html>
