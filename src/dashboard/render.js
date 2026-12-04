@@ -756,6 +756,21 @@ ${flashHtml(flash)}
   </section>
 
   <section class="form">
+    <h2>Counting</h2>
+    <p class="hint">Members count up, one number per message. A wrong number is deleted and the count restarts, so the channel keeps working.</p>
+    ${field('Counting channel', `<select name="countingChannelId"><option value="">- off -</option>${optionList(channels, config.counting?.channelId)}</select>`, 'Leave empty to switch the game off.')}
+    <p class="muted" style="font-size:13px;margin:0">Now at <strong>${config.counting?.current ?? 0}</strong>, record <strong>${config.counting?.record ?? 0}</strong>.</p>
+  </section>
+
+  <section class="form">
+    <h2>Suggestions</h2>
+    <p class="hint">Post an idea in the channel and the bot turns it into an embed people vote on. Staff decide; the vote is a signal, not an automatic yes.</p>
+    ${field('Suggestion channel', `<select name="suggestionChannelId"><option value="">- off -</option>${optionList(channels, config.suggestions?.channelId)}</select>`)}
+    ${field('Upvote emoji', `<input type="text" name="suggestionUpvote" maxlength="8" value="${esc(config.suggestions?.upvote ?? '👍')}">`, 'A standard emoji. Custom server emoji also work.')}
+    ${field('Downvote emoji', `<input type="text" name="suggestionDownvote" maxlength="8" value="${esc(config.suggestions?.downvote ?? '👎')}">`)}
+  </section>
+
+  <section class="form">
     <h2>Level roles</h2>
     <p class="hint">Earn a role by chatting. Only the highest role earned is kept, so a long-standing member does not wear the whole ladder. Turn on Pulse under Modules for XP to be counted.</p>
     <div class="checks">${check('levelsEnabled', 'Give level roles', config.levels?.enabled !== false)}</div>

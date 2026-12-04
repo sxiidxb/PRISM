@@ -410,6 +410,19 @@ export async function applyBlueprint({ client, guild, plan, actor = null, icon =
     wired.push('rules');
   }
 
+  // A channel with no feature behind it is decoration, and decoration is what
+  // makes a built server feel fake. #counting and #suggestions are only wired if
+  // the plan created them.
+  if (idOf('counting')) {
+    config.counting = { ...(config.counting ?? {}), channelId: idOf('counting') };
+    wired.push('counting');
+  }
+
+  if (idOf('suggestions')) {
+    config.suggestions = { ...(config.suggestions ?? {}), channelId: idOf('suggestions') };
+    wired.push('suggestions');
+  }
+
   // Every module that now has a channel behind it.
   config.modules = {
     ...config.modules,

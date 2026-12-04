@@ -56,6 +56,26 @@ export async function onMessageCreate(client, message) {
     await runCustomCommand(message, config).catch(() => null);
   }
 
+  // The counting game. The configured channel id is the switch, and a handled
+  // message stops here: a number that was deleted must not also be scanned and
+  // answered.
+  if (config.counting?.channelId === message.channelId) {
+    const { handleCounting } = await import('../services/counting.js');
+    const counted = await handleCounting(message, config).catch(() => ({ handled: false }));
+    if (counted.handled) {
+      client.store.touchGuild(message.guildId);
+      return;
+    }
+  }
+
+  // Suggestions. A collected message is deleted and reposted as an embed, so the
+  // original is gone and there is nothing left to scan.
+  if (config.suggestions?.channelId === message.channelId) {
+    const { collectSuggestion } = await import('../services/suggestions.js');
+    const collected = await collectSuggestion(message, config).catch(() => ({ collected: false }));
+    if (collected.collected) return;
+  }
+
   if (config.modules.pulse && !message.author.bot) {
     const result = grantXp(client.store, message.guildId, message.author.id);
     if (result.leveledUp) {

@@ -15,6 +15,7 @@ import { coreCommands } from './core.js';
 import { messageCommands } from './say.js';
 import { modmailCommands } from './modmail.js';
 import { scheduleCommands } from './schedule.js';
+import { suggestionCommands } from './suggestions.js';
 import build from './build.js';
 
 export const commands = [
@@ -30,6 +31,7 @@ export const commands = [
   ...messageCommands,
   ...modmailCommands,
   ...scheduleCommands,
+  ...suggestionCommands,
   build,
   ...utilityCommands,
   ...modCommands,

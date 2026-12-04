@@ -1109,6 +1109,23 @@ export function startDashboard(client) {
     }
     config.customCommands = commands;
 
+    // Counting and suggestions. The channel id is the switch, so clearing the
+    // select turns the feature off rather than leaving it pointing somewhere.
+    config.counting = config.counting ?? {};
+    config.counting.channelId = req.guild.channels.cache.has(str(body, 'countingChannelId'))
+      ? str(body, 'countingChannelId')
+      : null;
+    if (!config.counting.channelId) {
+      config.counting.lastUserId = null;
+    }
+
+    config.suggestions = config.suggestions ?? {};
+    config.suggestions.channelId = req.guild.channels.cache.has(str(body, 'suggestionChannelId'))
+      ? str(body, 'suggestionChannelId')
+      : null;
+    config.suggestions.upvote = text('suggestionUpvote', 8) || '👍';
+    config.suggestions.downvote = text('suggestionDownvote', 8) || '👎';
+
     client.store.touchGuild(req.guild.id);
     res.redirect(`/g/${req.guild.id}/community?ok=${encodeURIComponent('Community settings saved.')}`);
   });

@@ -9,6 +9,20 @@ export async function onMessageUpdate(client, oldMessage, newMessage) {
 
   const config = client.store.getGuild(newMessage.guild.id);
   if (!licenseState(config).active) return;
+
+  // The counting game has to see edits: posting the right number and then editing
+  // it to the wrong one otherwise leaves a broken count with no correction. This
+  // runs before the log check, which would otherwise skip a counting channel that
+  // is also the log channel.
+  if (config.counting?.channelId === newMessage.channelId) {
+    const { handleCountingEdit } = await import('../services/counting.js');
+    const edited = await handleCountingEdit(newMessage, config).catch(() => ({ handled: false }));
+    if (edited.handled) {
+      client.store.touchGuild(newMessage.guild.id);
+      return;
+    }
+  }
+
   if (config.modules.shield === false) return;
   if (!config.logs.channelId || !config.logs.messageEdit) return;
   if (newMessage.channelId === config.logs.channelId) return;

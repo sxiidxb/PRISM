@@ -235,6 +235,29 @@ export const DEFAULT_GUILD_CONFIG = Object.freeze({
   customCommandPrefix: '!',
   customCommands: [],
 
+  // The counting game. `channelId` is a real switch: an empty channel id means
+  // the game is not running, so a server that never asked for it is not policed.
+  counting: {
+    channelId: null,
+    current: 0,
+    record: 0,
+    lastUserId: null,
+    // When someone breaks the count, start again from 1 or from the record.
+    onBreak: 'reset',
+  },
+
+  // Suggestions: a channel members post ideas in, voted with reactions, and
+  // decided by staff. Reuses the starboard mechanism's shape (one message, a
+  // vote, a threshold) but the decision is a human one.
+  suggestions: {
+    channelId: null,
+    // Where approved suggestions are announced. Empty means "same channel".
+    approvedChannelId: null,
+    // Reactions used for the vote. Two emoji, in order: up, down.
+    upvote: '👍',
+    downvote: '👎',
+  },
+
   createdAt: null,
   updatedAt: null,
 });

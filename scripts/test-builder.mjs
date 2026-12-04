@@ -272,6 +272,8 @@ function fakeGuild({ failRoles = [], failChannels = [] } = {}) {
   assert.ok(config.logs.channelId, 'logs were wired');
   assert.ok(config.tickets.categoryId, 'the ticket category was wired');
   assert.ok(config.tickets.staffRoleId, 'and the staff role');
+  assert.ok(config.counting.channelId, 'the counting channel is wired, so the game actually runs');
+  assert.ok(config.suggestions.channelId, 'and the suggestions channel');
   assert.equal(config.verification.enabled, false, 'verification stays off at 400 members');
   assert.equal(config.autorole.enabled, true, 'so the member role is granted on join instead of after verifying');
   assert.ok(config.autorole.roleIds.length, 'and it points at the member role');
