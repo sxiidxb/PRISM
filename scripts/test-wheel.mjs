@@ -87,6 +87,34 @@ const ENTRIES = Array.from({ length: 7 }, (_, i) => `${1000000000000000000n + Bi
   ok('a large giveaway is drawn pooled, with the winner still exact');
 }
 
+// ------------------------------------------------ multi-winner giveaways
+{
+  const { spinWheelMulti } = await import('../src/services/wheel.js');
+
+  // The command offers up to 20 winners. Drawing one and announcing twenty
+  // would be a lie, so the draw has to return exactly that many distinct people
+  // when there are enough entrants.
+  const many = Array.from({ length: 30 }, (_, i) => `u${i}`);
+  const five = spinWheelMulti(many, 'seed-multi', 5);
+  assert.equal(five.winnerIds.length, 5, 'five winners were drawn');
+  assert.equal(new Set(five.winnerIds).size, 5, 'and they are all different people');
+  assert.equal(new Set(five.indices).size, 5, 'with five different slices');
+
+  // Same seed, same winners - so a replay after a restart is the same draw.
+  const again = spinWheelMulti(many, 'seed-multi', 5);
+  assert.deepEqual(again.winnerIds, five.winnerIds, 'the multi-draw is reproducible');
+
+  // Asking for more winners than entrants returns everyone, once.
+  const two = spinWheelMulti(['a', 'b'], 'seed-small', 20);
+  assert.equal(two.winnerIds.length, 2, 'it cannot invent extra winners');
+  assert.deepEqual([...two.winnerIds].sort(), ['a', 'b']);
+
+  // One winner still behaves exactly like the single draw.
+  const single = spinWheelMulti(many, 'seed-one', 1);
+  assert.equal(single.winnerIds.length, 1);
+  ok('a giveaway with several prizes draws that many distinct winners');
+}
+
 // ------------------------------------------- "hidden" means the name is absent
 {
   const draw = drawWheel(ENTRIES, 'seed-hidden');

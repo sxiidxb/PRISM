@@ -407,7 +407,14 @@ export function scheduledPage({ user, guild, config, channels, tasks = [], givea
             const winnerCell = drawnHidden
               ? '<span class="muted">Drawn, not announced</span>'
               : wheel?.state === 'revealed'
-                ? esc(String(wheel.winnerId ?? '—'))
+                ? esc(
+                    (Array.isArray(wheel.winnerIds) && wheel.winnerIds.length
+                      ? wheel.winnerIds
+                      : wheel.winnerId
+                        ? [wheel.winnerId]
+                        : []
+                    ).join(', ') || '—',
+                  )
                 : entry.winnerIds?.length
                   ? entry.winnerIds.map((id) => esc(String(id))).join(', ')
                   : '—';

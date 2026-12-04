@@ -48,6 +48,44 @@ export function spinWheel(entries, seed) {
   return { index, winnerId: entries[index] };
 }
 
+/**
+ * Draw `count` distinct winners, all from the same seed.
+ *
+ * A server may run a giveaway with several prizes, and the command has always
+ * offered that. Drawing one person and announcing twenty would be a lie, so each
+ * winner is taken by hashing `seed + ":" + n` and skipping anyone already picked.
+ * That is deterministic in the seed and the entrant order, which is what makes
+ * the draw reproducible, and it avoids the bias of "shuffle and slice" over a
+ * crypto-derived sequence.
+ *
+ * @param {string[]} entries
+ * @param {string} seed
+ * @param {number} count how many winners to draw (clamped to the entry count)
+ * @returns {{ indices: number[], winnerIds: string[] }}
+ */
+export function spinWheelMulti(entries, seed, count = 1) {
+  if (!Array.isArray(entries) || entries.length === 0) return { indices: [], winnerIds: [] };
+
+  const wanted = Math.max(1, Math.min(Math.floor(count) || 1, entries.length));
+  const indices = [];
+  const winnerIds = [];
+  const taken = new Set();
+
+  // A cap on attempts, so a pathological seed cannot loop forever. Each pass has
+  // at least a 1/entries chance of landing on a free slot, and entries is small.
+  const limit = wanted * 32 + 64;
+  for (let attempt = 0; indices.length < wanted && attempt < limit; attempt += 1) {
+    const digest = crypto.createHash('sha256').update(`${seed}:${attempt}`).digest();
+    const index = digest.readUIntBE(0, 6) % entries.length;
+    if (taken.has(index)) continue;
+    taken.add(index);
+    indices.push(index);
+    winnerIds.push(entries[index]);
+  }
+
+  return { indices, winnerIds };
+}
+
 /** A fresh seed for one draw. Stored, so the draw can be reproduced. */
 export function newSeed() {
   return crypto.randomBytes(12).toString('hex');
@@ -111,13 +149,16 @@ export function pointerAngle(segmentCount, winnerIndex) {
  * The draw, ready to render. Pure: same input, same output, no clock and no
  * randomness, so the dashboard and the bot cannot disagree about who won.
  */
-export function drawWheel(entries, seed) {
-  const { index, winnerId } = spinWheel(entries, seed);
+export function drawWheel(entries, seed, winners = 1) {
+  const { indices, winnerIds } = spinWheelMulti(entries, seed, winners);
+  const index = indices[0] ?? -1;
   const { segments, pooled } = wheelSegments(entries, index);
   return {
     entries: entries.length,
     winnerIndex: index,
-    winnerId,
+    winnerId: winnerIds[0] ?? null,
+    winnerIndices: indices,
+    winnerIds,
     segments,
     pooled,
     angle: pointerAngle(segments.length, segments.findIndex((segment) => segment.winner)),

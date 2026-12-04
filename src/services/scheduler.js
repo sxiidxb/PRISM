@@ -125,12 +125,21 @@ function giveawayMessage(giveaway, { ended = false, winnerIds = [], wheel = null
   const drawnHidden = wheel && wheel.state === 'drawn';
   const revealed = wheel && wheel.state === 'revealed';
 
+  const revealedWinners = revealed
+    ? Array.isArray(wheel.winnerIds) && wheel.winnerIds.length
+      ? wheel.winnerIds
+      : wheel.winnerId
+        ? [wheel.winnerId]
+        : []
+    : [];
+
   const description = ended
     ? drawnHidden
       ? `The wheel was drawn over ${entryCount} ${entryCount === 1 ? 'entry' : 'entries'}.\n` +
         'The host has not announced the result yet.'
-      : revealed && wheel.winnerId
-        ? `Winner: <@${wheel.winnerId}>`
+      : revealed && revealedWinners.length
+        ? `${revealedWinners.length === 1 ? 'Winner' : 'Winners'}: ` +
+          revealedWinners.map((id) => `<@${id}>`).join(', ')
         : winnerIds.length
           ? `Winner(s): ${winnerIds.map((id) => `<@${id}>`).join(', ')}`
           : 'No valid entries, so there is no winner.'
@@ -243,11 +252,19 @@ export async function publishWheelDecision(client, giveaway) {
   if (message) await message.edit(payload).catch(() => {});
   else await safeSend(channel, payload);
 
-  if (giveaway.wheel.state === 'revealed' && giveaway.wheel.winnerId) {
-    await safeSend(channel, {
-      content: `Congratulations <@${giveaway.wheel.winnerId}>! You won **${giveaway.prize}**.`,
-      allowedMentions: { users: [giveaway.wheel.winnerId] },
-    });
+  if (giveaway.wheel.state === 'revealed') {
+    const winners =
+      Array.isArray(giveaway.wheel.winnerIds) && giveaway.wheel.winnerIds.length
+        ? giveaway.wheel.winnerIds
+        : giveaway.wheel.winnerId
+          ? [giveaway.wheel.winnerId]
+          : [];
+    if (winners.length) {
+      await safeSend(channel, {
+        content: `Congratulations ${winners.map((id) => `<@${id}>`).join(', ')}! You won **${giveaway.prize}**.`,
+        allowedMentions: { users: winners },
+      });
+    }
   }
 
   return true;
@@ -357,15 +374,17 @@ export async function runDueGiveaways(client, now = Date.now()) {
     // survive a restart between "spun" and "announced" so a second winner is
     // never drawn.
     const seed = newSeed();
-    const draw = drawWheel(pool, seed);
-    const winnerIds = draw.winnerId ? [draw.winnerId] : [];
+    const draw = drawWheel(pool, seed, giveaway.winners ?? 1);
+    const winnerIds = draw.winnerIds;
 
     const wheel = pool.length
       ? {
           state: 'drawn',
           seed,
           winnerId: draw.winnerId,
+          winnerIds: draw.winnerIds,
           winnerIndex: draw.winnerIndex,
+          winnerIndices: draw.winnerIndices,
           pooled: draw.pooled,
           drawnAt: now,
           drawnBy: null, // filled in when the host presses Spin / Reveal
