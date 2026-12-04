@@ -27,7 +27,7 @@ import { truncate } from '../util/format.js';
 import { applyForm as applyAutomationForm } from '../automation/config.js';
 import { pollGuildFeed, publishPost } from '../services/websiteFeed.js';
 import { MessageError, sendToChannel } from '../services/messages.js';
-import { buildBlueprint } from '../services/builder.js';
+import { buildBlueprint, splitChannelList } from '../services/builder.js';
 import { applyBlueprint } from '../services/builderApply.js';
 import * as renderAppeal from './renderAppeal.js';
 import { appealIsOpen, postAppealToModmail } from '../services/appeals.js';
@@ -1758,7 +1758,7 @@ export function startDashboard(client) {
   });
 
   app.post('/g/:id/rules/save', requireSession, requireGuild, requireLicense, async (req, res) => {
-    const { applyRules, readRulesChannel } = await import('../services/rules.js');
+    const { applyRules, readRulesChannel, extractRules } = await import('../services/rules.js');
     const back = (query) => res.redirect(`/g/${req.guild.id}/rules?${query}`);
 
     const config = req.config;
@@ -1777,12 +1777,21 @@ export function startDashboard(client) {
     const confirmedIds = asArray(req.body?.rule).map(String);
     const roleIds = asArray(req.body?.resourceRole).map(String).filter((id) => req.guild.roles.cache.has(id));
 
+    // The leave rule is only real if the server's own rules say it. A toggle and a
+    // role are not a rule, and enabling it without the line would ban people for
+    // something the server never wrote down.
+    const hasLeaveRule = extractRules(read.text).detected.some(
+      (entry) => entry.id === 'no_rejoin_for_resources',
+    );
+    const wantsLeave = req.body?.leaveEnabled === 'on';
+    const leaveEnabled = wantsLeave && hasLeaveRule;
+
     const rules = applyRules(client.store, req.guild.id, {
       text: read.text,
       channelId: channel.id,
       confirmedIds,
       leaveForResources: {
-        enabled: req.body?.leaveEnabled === 'on',
+        enabled: leaveEnabled,
         roleIds,
         notice: str(req.body, 'leaveNotice') || '',
       },
@@ -1797,9 +1806,11 @@ export function startDashboard(client) {
     });
 
     const warn =
-      rules.leaveForResources.enabled && !rules.leaveForResources.roleIds.length
-        ? ' The leave rule is on but no roles are ticked, so it will not act yet.'
-        : '';
+      wantsLeave && !hasLeaveRule
+        ? ' Your rules channel does not say that leaving for the resources means a ban, so the rule was left off. Add the line, read the rules again, then switch it on.'
+        : rules.leaveForResources.enabled && !rules.leaveForResources.roleIds.length
+          ? ' The leave rule is on but no roles are ticked, so it will not act yet.'
+          : '';
     return back(`ok=${encodeURIComponent(`Saved.${warn}`)}`);
   });
 
@@ -1821,6 +1832,7 @@ export function startDashboard(client) {
                 description: String(req.query.description ?? ''),
                 members: String(req.query.members ?? ''),
                 purpose: String(req.query.purpose ?? ''),
+                channels: String(req.query.channels ?? ''),
               }
             : null,
         }),
@@ -1835,10 +1847,11 @@ export function startDashboard(client) {
       description: str(req.body, 'description'),
       members: str(req.body, 'members'),
       purpose: str(req.body, 'purpose'),
+      channels: str(req.body, 'channels'),
       tickets: req.body?.tickets === 'on',
       resources: req.body?.resources === 'on',
       voice: req.body?.voice === 'on',
-      icon: req.body?.icon === 'on',
+      welcome: req.body?.welcome === 'on',
     };
 
     if (!input.name) {
@@ -1860,9 +1873,11 @@ export function startDashboard(client) {
       description: input.description,
       members: Number(input.members) || 100,
       purpose: input.purpose || undefined,
+      extraChannels: splitChannelList(input.channels),
       features: {
         tickets: input.tickets,
         voice: input.voice,
+        welcome: input.welcome,
         // A resources role is only meaningful if the server wants the leave rule.
         resources: input.resources,
       },
@@ -1887,10 +1902,11 @@ export function startDashboard(client) {
       description: str(req.body, 'description'),
       members: str(req.body, 'members'),
       purpose: str(req.body, 'purpose'),
+      channels: str(req.body, 'channels'),
       tickets: req.body?.tickets !== 'off',
       resources: req.body?.resources !== 'off',
       voice: req.body?.voice !== 'off',
-      icon: req.body?.icon !== 'off',
+      welcome: req.body?.welcome !== 'off',
     };
 
     if (!input.name) {
@@ -1902,9 +1918,11 @@ export function startDashboard(client) {
       description: input.description,
       members: Number(input.members) || 100,
       purpose: input.purpose || undefined,
+      extraChannels: splitChannelList(input.channels),
       features: {
         tickets: input.tickets,
         voice: input.voice,
+        welcome: input.welcome,
         resources: input.resources,
       },
     });
@@ -1918,7 +1936,6 @@ export function startDashboard(client) {
       guild: req.guild,
       plan,
       actor: { id: req.session.userId, tag: req.session.username },
-      icon: input.icon,
     });
 
     res.send(
@@ -2168,7 +2185,15 @@ export function startDashboard(client) {
 
   const server = app.listen(env.dashboardPort, env.dashboardHost, () => {
     log(`Dashboard listening on ${env.dashboardBaseUrl} (bound ${env.dashboardHost}:${env.dashboardPort})`);
-    log(`OAuth redirect URL must be exactly: ${env.dashboardBaseUrl}/callback`);
+    if (env.dashboardLocal) {
+      log(`Local dashboard: open ${env.dashboardBaseUrl}/dashboard.html in this machine's browser.`);
+      log(`OAuth redirect URL must be exactly: ${env.dashboardBaseUrl}/callback`);
+      warn(
+        'This address is local, so it only opens on this machine. To let other people manage their servers, put DASHBOARD_BASE_URL on a public HTTPS address.',
+      );
+    } else {
+      log(`OAuth redirect URL must be exactly: ${env.dashboardBaseUrl}/callback`);
+    }
     siteModule.logSiteStatus();
   });
 

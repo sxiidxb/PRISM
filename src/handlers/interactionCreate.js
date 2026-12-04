@@ -98,6 +98,12 @@ export async function onInteractionCreate(client, interaction) {
       return;
     }
 
+    if (interaction.customId.startsWith('prism:build:intro')) {
+      const { handleBuildIntro } = await import('../commands/build.js');
+      await handleBuildIntro(interaction, client);
+      return;
+    }
+
     if (interaction.customId.startsWith('prism:build:go')) {
       const [, , , decision] = interaction.customId.split(':');
       const { handleBuildButton } = await import('../commands/build.js');

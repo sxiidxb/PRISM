@@ -88,6 +88,23 @@ async function runInitialScan(client, guild, { fresh: isFreshJoin = true } = {})
   log(`Guild ${guild.id}: ${describeJoin(report)}`);
   if (report.error) error(`Automatic sync failed for guild ${guild.id}`, report.error);
 
+  // "Prism bot is installed", but only on a real join. A restart is not an
+  // install, and a bot that announces itself on every deploy is a bot people
+  // mute. Sent after the scan so the server is already set up when it appears.
+  if (isFreshJoin) {
+    const { postInstalledNotice } = await import('./services/installedNotice.js');
+    const notice = await postInstalledNotice({
+      guild: fresh,
+      me: fresh.members?.me ?? null,
+      dashboardUrl: env.dashboardBaseUrl || null,
+    });
+    log(
+      notice.posted
+        ? `Posted the install notice in #${notice.channelName} of guild ${guild.id}.`
+        : `Install notice not posted for guild ${guild.id}: ${notice.reason}`,
+    );
+  }
+
   if (shouldAnnounce(report, { ownerId: env.ownerId, guildOwnerId: fresh.ownerId })) {
     await announceSync(client, fresh, report.sync).catch((err) => error('Sync notice failed', err));
   }

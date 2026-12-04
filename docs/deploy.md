@@ -119,6 +119,23 @@ offline after quiet periods.
 The same two requirements: a process that is kept running, and a persistent disk
 for `data/` (or `DATABASE_URL`). There is no platform-specific code.
 
+### Running it on your own computer instead
+
+No host is required. Point the dashboard at this machine and open it in a browser:
+
+```sh
+DASHBOARD_HOST=127.0.0.1
+DASHBOARD_BASE_URL=http://127.0.0.1:3000
+```
+
+Add `http://127.0.0.1:3000/callback` to the Developer Portal redirect list, run
+`npm start`, and open `http://127.0.0.1:3000/dashboard.html`. Discord still handles
+sign-in; it just sends the browser back here. The site, the dashboard, activation and
+the builder all work, and nothing is exposed to the internet. The one limitation is
+reach: only this computer can open that address, so other server owners cannot sign in
+until `DASHBOARD_BASE_URL` is a public HTTPS address. Binding `0.0.0.0` is allowed and
+still produces a `127.0.0.1` address for the browser.
+
 ## Before you deploy
 
 ```sh

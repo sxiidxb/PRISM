@@ -17,12 +17,13 @@ The rest have sensible defaults. Three worth knowing:
 
 | Value | What it changes |
 | --- | --- |
-| `DASHBOARD_BASE_URL` | The address people reach the dashboard at. Must be HTTPS in production, or sign-in loops. |
+| `DASHBOARD_BASE_URL` | The address people reach the dashboard at. `http://127.0.0.1:3000` runs it on this computer; a public HTTPS address lets other people in. |
 | `PUBLIC_SITE_URL` | Optional. Your website, if you have one. The bot links to it; empty means the link is left out. |
 | `SUPPORT_SERVER_URL` | Optional. Your support server invite. Empty means the link is left out. |
 
-`OWNER_DISCORD_ID` is not optional in practice: with no owner set, nobody can
-reach `/admin` and no server can be activated.
+`OWNER_DISCORD_ID` defaults to the operator's id when it is empty, so a fresh copy
+can activate servers without extra setup. Set it to your own id whenever the copy is
+yours: it is the only account that can reach `/admin` and approve a server.
 
 Never commit `.env`. It is already in `.gitignore`.
 

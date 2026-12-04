@@ -59,15 +59,30 @@ export function resourceRoleHeld(member, roleIds) {
 /**
  * Whether this server's rejoin rule is ready to act.
  *
- * All three parts matter:
+ * All four parts matter:
  *   - the owner switched it on;
- *   - at least one role is named, because an empty list would either ban
- *     everyone or nobody, and both are wrong;
+ *   - the server's own rules text was read, and it really contains a
+ *     leave-for-resources line. A toggle on its own is not a rule: if the owner
+ *     names a role and ticks the box but their rules never mention resources, the
+ *     bot would be banning people for a rule the server does not have;
+ *   - at least one role is named, because an empty list would either ban everyone
+ *     or nobody, and both are wrong;
  *   - the guild is licensed, which the caller checks separately.
  */
 export function rejoinRuleReady(config) {
   const rule = config?.rules?.leaveForResources;
   if (!rule?.enabled) return false;
+
+  // The rule has to come from the server's own rules channel, not from a switch.
+  // `detected` is what the reader found and `confirmed` is what the owner kept;
+  // either is proof the text says it, and requiring it here is what makes the
+  // feature honest.
+  const states = [config?.rules?.detected, config?.rules?.confirmed];
+  const foundInRules = states.some(
+    (list) => Array.isArray(list) && list.some((entry) => entry?.id === 'no_rejoin_for_resources'),
+  );
+  if (!foundInRules) return false;
+
   return Array.isArray(rule.roleIds) && rule.roleIds.length > 0;
 }
 

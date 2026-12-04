@@ -188,11 +188,33 @@ async function freshStore() {
   assert.equal(rejoinRuleReady(config), false, 'off by default');
 
   config.rules.leaveForResources.enabled = true;
-  assert.equal(rejoinRuleReady(config), false, 'still off with no roles named, because it would ban everyone');
+  assert.equal(rejoinRuleReady(config), false, 'still off before the rules were ever read');
 
+  // A toggle and a role are not a rule. The server has to actually say it.
   config.rules.leaveForResources.roleIds = ['10'];
-  assert.equal(rejoinRuleReady(config), true, 'ready once a role is named');
-  ok('the leave rule cannot act until the owner names at least one role');
+  assert.equal(
+    rejoinRuleReady(config),
+    false,
+    'naming a role is not enough: the server has to have a leave-for-resources rule',
+  );
+
+  config.rules.detected = [{ id: 'no_nsfw', title: 'x' }];
+  assert.equal(rejoinRuleReady(config), false, 'an unrelated rule does not unlock it');
+
+  config.rules.detected = [{ id: 'no_rejoin_for_resources', title: 'x' }];
+  assert.equal(rejoinRuleReady(config), true, 'ready once the server rules contain the line and a role is named');
+
+  config.rules.leaveForResources.roleIds = [];
+  assert.equal(rejoinRuleReady(config), false, 'and still off with no roles, because it would ban nobody');
+
+  // The confirmation list counts too: an owner who confirms the line is proof of
+  // the same thing, even if `detected` was later cleared.
+  config.rules.detected = [];
+  config.rules.confirmed = [{ id: 'no_rejoin_for_resources', title: 'x', confirmed: true }];
+  config.rules.leaveForResources.roleIds = ['10'];
+  assert.equal(rejoinRuleReady(config), true, 'a confirmed rule counts as the rule being present');
+
+  ok('the leave rule cannot act without the rule in the rules channel and a named role');
 }
 
 // ----------------------------------------------------- it only bans role holders
@@ -201,6 +223,8 @@ async function freshStore() {
   const config = store.getGuild('111');
   config.rules.leaveForResources.enabled = true;
   config.rules.leaveForResources.roleIds = ['10'];
+  // The rule has to be in the server's own rules, not just switched on.
+  config.rules.detected = [{ id: 'no_rejoin_for_resources', title: 'x' }];
 
   const memberWithRole = {
     roles: { cache: new Map([['10', { id: '10', name: 'Resources' }]]) },
@@ -227,6 +251,7 @@ async function freshStore() {
   config.rules.leaveForResources.roleIds = ['10'];
   config.rules.leaveForResources.notice =
     'You left {server} holding {role}. That is a ban here; use the link below if it is wrong.';
+  config.rules.detected = [{ id: 'no_rejoin_for_resources', title: 'x' }];
 
   const dms = [];
   const bans = [];
@@ -288,6 +313,7 @@ async function freshStore() {
   const config = store.getGuild('111');
   config.rules.leaveForResources.enabled = true;
   config.rules.leaveForResources.roleIds = ['10'];
+  config.rules.detected = [{ id: 'no_rejoin_for_resources', title: 'x' }];
 
   const guild = {
     id: '111',

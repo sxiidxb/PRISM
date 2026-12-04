@@ -91,7 +91,7 @@ value the browser sends.
 
 ```sh
 npm install
-cp .env.example .env      # fill in DISCORD_TOKEN, CLIENT_ID, DISCORD_CLIENT_SECRET, OWNER_DISCORD_ID
+cp .env.example .env      # fill in DISCORD_TOKEN, CLIENT_ID, DISCORD_CLIENT_SECRET
 npm run doctor            # checks the whole install and says what is wrong, in order
 npm start
 ```
@@ -99,6 +99,20 @@ npm start
 The dashboard starts on `DASHBOARD_HOST:DASHBOARD_PORT` and only when
 `DISCORD_CLIENT_SECRET` is set. Add `DASHBOARD_BASE_URL/callback` as the OAuth redirect
 in the Developer Portal.
+
+**Running it on your own computer.** The defaults are already a local setup: with
+`DASHBOARD_HOST=127.0.0.1` and `DASHBOARD_BASE_URL=http://127.0.0.1:3000` the bot serves
+the site and the dashboard from one local address, so there is nothing to host and nothing
+to pay for. Add `http://127.0.0.1:3000/callback` to the Developer Portal redirects, start
+the bot, and open `http://127.0.0.1:3000/dashboard.html`. Discord still handles the sign-in,
+but the browser is sent straight back to your machine. The only limitation is reach: only
+this computer can open that address. To let other people manage their own servers, set
+`DASHBOARD_BASE_URL` (and the redirect) to a public HTTPS address instead; every page is the
+same. Binding `DASHBOARD_HOST=0.0.0.0` is fine on a host, and the bot still builds a
+browser-reachable address from it rather than handing Discord `0.0.0.0`.
+
+`OWNER_DISCORD_ID` defaults to the operator's id, so activation works on a fresh copy
+without extra configuration. Set it to your own id when you hand the bot to someone else.
 
 `npm run doctor` is the fastest way through a broken install. It reports, without
 printing any secret: whether the token is valid, whether `CLIENT_ID` belongs to the same
@@ -143,9 +157,12 @@ still waits for the owner to approve it, which is the consent gate.
 
 ## Building a server
 
-`/prism-build` and the dashboard **Build server** tab do the same thing: take a name, a
-purpose and a rough member count, and create the roles, categories, channels, rules text,
-ticket panel and icon for a whole server.
+`/prism-build` and the dashboard **Build server** tab do the same thing, in the same order:
+describe the server, see the plan, then confirm. Running the command does not open a form
+straight away. It first explains what it is about to ask for — how many members you expect,
+what the server is for, and any channels you already know you want — and what each channel
+it can create is for. Only then does one button open the details form. A build is worth
+reading before it happens, and a list of channel names is not enough to judge.
 
 Three things make it worth using rather than a novelty:
 
@@ -158,10 +175,13 @@ Three things make it worth using rather than a novelty:
   channel, counting and suggestions are pointed at the channels that actually got created.
   Config is written last, so a channel that failed to create is never recorded as a target.
 
-The icon is a **monogram**, drawn locally from the server name: two initials on a gradient
-picked from a hash of that name, encoded as a real PNG. There is no image model here, so it
-cannot draw artwork from a description — the dashboard says so rather than shipping a stock
-photo. If you already have a logo, pass `logo:<url>` to `/prism-build` and that is used.
+It sets up **channels, roles and the permissions between them**: the staff category is hidden
+from everyone else, information channels are read-only, the Muted role denies sending and
+speaking, and a typed channel list is added to COMMUNITY as given. Existing names always win
+over a typed one, so `rules` cannot be created twice.
+
+It does **not** make a logo or set a server icon. Channels, roles and permissions are the
+job; brand artwork is yours to upload in Server Settings.
 
 The rules text is written so the rules reader recognises it. After a build, open **Rules**,
 read the quoted lines, and tick the ones you agree with — the builder deliberately does not
@@ -184,13 +204,17 @@ box and saving writes config.
 | No harassment or drama | tone checks, flagged to staff |
 | Take resources, leave, cannot return | **the leave gate** |
 
-The leave gate is the one worth explaining. Name the roles that count as "took the
-resources", and leaving the server while holding one is a ban with the reason given.
+The leave gate is the one worth explaining, and it only exists if your server actually has
+the rule. PRISM reads your own `#rules` text; if it does not say that leaving for the
+resources means a ban, the switch refuses to turn on and the dashboard tells you why. A
+toggle on its own is not a rule. When the line is there, name the roles that count as "took
+the resources", and leaving the server while holding one is a ban with the reason given.
 Rejoining is refused. If a ban fails, it is recorded as a failed action rather than a
 success, and the ban is retried on rejoin.
 
-The gate stays **off** until at least one role is named, because an empty list would either
-ban everyone or ban nobody, and both are worse than doing nothing.
+The gate stays **off** until the rule is in your rules channel and at least one role is
+named, because an empty list would either ban everyone or ban nobody, and both are worse than
+doing nothing.
 
 Lines it reads but cannot enforce — tone, "be nice", jurisdiction — are listed as *read,
 not enforceable* rather than quietly dropped.
@@ -340,7 +364,7 @@ src/dashboard/admin.js     owner panel: activate by id or name, requests, audit
 src/dashboard/site.js      serves site/ from the same origin as the dashboard
 src/services/builder.js    pure server plan: roles, channels, rules text
 src/services/builderApply.js  the only writer: idempotent, wires config last
-src/services/icon.js       monogram PNG, drawn locally
+src/services/installedNotice.js  the "Prism bot is installed" message on a real join
 src/services/rules.js      rule extraction and the enforceable set
 src/services/rejoin.js     leave-for-resources ban and rejoin refusal
 src/services/levels.js     XP, the level ladder, highest-earned-wins

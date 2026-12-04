@@ -12,7 +12,6 @@
  * the owner can go back and change one thing without losing the rest.
  */
 import { buildBlueprint, planAgainstGuild, planSize, PURPOSES, SIZE_TIERS, sizeTier } from '../services/builder.js';
-import { monogramDataUri } from '../services/icon.js';
 import { esc, shell, nav, flashHtml, field } from './render.js';
 
 function rowsFor(plan, against) {
@@ -51,10 +50,10 @@ export function builderPage({ user, guild, input = null, plan = null, error = nu
     description: '',
     members: '',
     purpose: '',
+    channels: '',
     tickets: true,
     resources: true,
     voice: true,
-    icon: true,
   };
   const purposeOptions = PURPOSES.map(
     (purpose) =>
@@ -72,7 +71,7 @@ export function builderPage({ user, guild, input = null, plan = null, error = nu
     ${field(
       'Server name',
       `<input type="text" name="name" maxlength="100" required value="${esc(values.name ?? '')}">`,
-      'The icon is drawn from this by default. A two-word name becomes two initials.',
+      'Used in the welcome message, the rules and the page title.',
     )}
     ${field(
       'What is it for?',
@@ -88,6 +87,11 @@ export function builderPage({ user, guild, input = null, plan = null, error = nu
       'Roughly how many people will join?',
       `<input type="number" name="members" min="1" max="10000000" required value="${esc(values.members ?? '')}" placeholder="400">`,
       tierHint,
+    )}
+    ${field(
+      'Any channels you already want?',
+      `<textarea name="channels" rows="2" maxlength="300" placeholder="clips, lfg, art-showcase">${esc(values.channels ?? '')}</textarea>`,
+      'Optional, separated by commas. They are added to COMMUNITY as typed. Leave blank to let PRISM choose.',
     )}
     <div class="checkline" style="margin:14px 0">
       <label style="display:flex;gap:8px;align-items:center">
@@ -109,8 +113,8 @@ export function builderPage({ user, guild, input = null, plan = null, error = nu
     </div>
     <div class="checkline" style="margin:0 0 18px">
       <label style="display:flex;gap:8px;align-items:center">
-        <input type="checkbox" name="icon"${values.icon !== false ? ' checked' : ''}>
-        <span>Use the generated monogram as the server icon</span>
+        <input type="checkbox" name="welcome"${values.welcome !== false ? ' checked' : ''}>
+        <span>Post a welcome message in #welcome</span>
       </label>
     </div>
     <button class="btn" type="submit">Preview the plan</button>
@@ -131,14 +135,13 @@ ${error ? `<div class="banner bad">${esc(error)}</div>` : ''}
 ${form}
 <div class="card">
   <h2 style="margin-top:0">What this will not do</h2>
-  <p class="muted" style="margin:0">There is no image model in PRISM, so it cannot draw a logo from a description. The icon is a monogram built from the name — clean and deliberate, but not artwork. Upload your own in Server Settings if you have a real logo. The rules text is written to be one PRISM can read back, but it is a sensible default; it is not a lawyer and it is not a design agency.</p>
+  <p class="muted" style="margin:0">PRISM sets up channels, roles, permissions, the ticket panel, the welcome message and the rules text - it does not make a logo or set a server icon, so brand artwork stays yours. The rules text is written to be one PRISM can read back, but it is a sensible default; it is not a lawyer and it is not a design agency.</p>
 </div>`,
     });
   }
 
   const against = planAgainstGuild(plan, guild);
   const size = planSize(plan);
-  const icon = monogramDataUri({ name: plan.name, size: 128 });
   const { channelRows, roleRows } = rowsFor(plan, against);
 
   return shell({
@@ -153,7 +156,6 @@ ${error ? `<div class="banner bad">${esc(error)}</div>` : ''}
 
 <div class="card">
   <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap">
-    <img src="${icon}" width="96" height="96" alt="Generated icon for ${esc(plan.name)}" style="border-radius:20px">
     <div>
       <h2 style="margin:0">${esc(plan.name)}</h2>
       <p class="muted" style="margin:4px 0 0">${esc(plan.purpose.label)} · ${esc(plan.size.label)}</p>
@@ -189,9 +191,11 @@ ${error ? `<div class="banner bad">${esc(error)}</div>` : ''}
     <input type="hidden" name="description" value="${esc(values.description)}">
     <input type="hidden" name="members" value="${esc(values.members)}">
     <input type="hidden" name="purpose" value="${esc(values.purpose ?? '')}">
+    <input type="hidden" name="channels" value="${esc(values.channels ?? '')}">
     <input type="hidden" name="tickets" value="${values.tickets !== false ? 'on' : 'off'}">
     <input type="hidden" name="resources" value="${values.resources !== false ? 'on' : 'off'}">
     <input type="hidden" name="voice" value="${values.voice !== false ? 'on' : 'off'}">
+    <input type="hidden" name="welcome" value="${values.welcome !== false ? 'on' : 'off'}">
     <input type="hidden" name="icon" value="${values.icon !== false ? 'on' : 'off'}">
     <button class="btn" type="submit">Build this server</button>
     <a class="btn secondary" href="/g/${guild.id}/builder" style="margin-left:8px">Change the description</a>

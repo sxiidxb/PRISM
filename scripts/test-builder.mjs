@@ -1,4 +1,5 @@
-// The auto server builder: the plan, the icon, and applying the plan to a guild.
+// The auto server builder: the plan, the details it asks for, and applying the
+// plan to a guild. The builder does not make logos or set icons.
 //
 // The applier is exercised against a fake guild rather than awaited, because the
 // things worth testing are the decisions around Discord, not Discord itself:
@@ -20,9 +21,16 @@ import {
   planAgainstGuild,
   planSize,
   blueprintRules,
+  splitChannelList,
 } from '../src/services/builder.js';
 import { applyBlueprint } from '../src/services/builderApply.js';
-import { monogramLetters, hueForName, renderMonogramPng } from '../src/services/icon.js';
+import {
+  detailsPayload,
+  peekDraft,
+  rememberDraft,
+  takeDraft,
+  previewPayload,
+} from '../src/commands/build.js';
 import { extractRules } from '../src/services/rules.js';
 
 let passed = 0;
@@ -188,7 +196,7 @@ function fakeGuild({ failRoles = [], failChannels = [] } = {}) {
   const roles = new Map([['everyone', { id: 'everyone', name: '@everyone', managed: false, position: 0 }]]);
   roles.find = (predicate) => [...roles.values()].find(predicate);
   let nextId = 100;
-  const created = { roles: [], channels: [], messages: [], icons: [] };
+  const created = { roles: [], channels: [], messages: [] };
 
   const guild = {
     id: '900',
@@ -233,8 +241,8 @@ function fakeGuild({ failRoles = [], failChannels = [] } = {}) {
       me: { permissions: { has: () => true } },
       fetchMe: async () => ({ permissions: { has: () => true } }),
     },
-    setIcon: async (buffer) => {
-      created.icons.push(buffer);
+    setIcon: async () => {
+      throw new Error('The builder must not set a server icon');
     },
   };
   return { guild, created };
@@ -278,8 +286,11 @@ function fakeGuild({ failRoles = [], failChannels = [] } = {}) {
   assert.equal(config.autorole.enabled, true, 'so the member role is granted on join instead of after verifying');
   assert.ok(config.autorole.roleIds.length, 'and it points at the member role');
 
-  assert.equal(created.icons.length, 1, 'an icon was set');
-  assert.ok(created.icons[0].length > 500, 'and it is a real PNG');
+  assert.equal(
+    result.steps.some((step) => /icon/i.test(step.label)),
+    false,
+    'no step touches the server icon: branding is the owner\'s job',
+  );
   ok('a full build creates channels and roles, posts the messages, and wires every feature to them');
 }
 
@@ -377,36 +388,63 @@ function fakeGuild({ failRoles = [], failChannels = [] } = {}) {
   ok('without Manage Channels the build stops with an explanation instead of half-doing it');
 }
 
-// ------------------------------------------------------------------- the icon
+// ------------------------------------------------- the details asked for first
 {
-  assert.equal(monogramLetters('Quiet Corner'), 'QC', 'two words take one letter each');
-  assert.equal(monogramLetters('Prism'), 'P', 'one word takes its first letter');
-  assert.equal(monogramLetters('404'), '4', 'a numeric name is not blank');
-  assert.equal(monogramLetters('   '), 'P', 'an empty name still produces something');
-  ok('monogram letters are chosen sensibly for every shape of name');
+  // The command must collect the four details the plan actually depends on, and
+  // it must clean a typed channel list the same way the slash command does.
+  assert.deepEqual(splitChannelList('clips, LFG, #art-showcase'), ['clips', 'lfg', 'art-showcase']);
+  assert.deepEqual(splitChannelList('  ##Rules ,, '), ['rules'], 'punctuation is cleaned and blanks are dropped');
+  assert.deepEqual(splitChannelList('# dev help'), ['dev-help'], 'spaces inside a name become dashes');
+
+  const plan = buildBlueprint({
+    name: 'Quiet Corner',
+    description: 'coding server',
+    members: 400,
+    extraChannels: splitChannelList('clips, dev-help'),
+  });
+
+  const community = plan.categories.find((category) => category.key === 'community');
+  const names = community.channels.map((channel) => channel.name);
+  assert.ok(names.includes('clips'), 'a channel the owner asked for is in the plan');
+  assert.equal(
+    plan.categories.flatMap((category) => category.channels.filter((channel) => channel.name === 'dev-help')).length,
+    1,
+    'a typed channel that the purpose already makes is kept once, not twice',
+  );
+  ok('details are collected, and a typed channel is added once even if it collides');
 }
 
 {
-  assert.equal(hueForName('Quiet Corner'), hueForName('quiet corner'), 'case does not change the colour');
-  assert.notEqual(hueForName('Quiet Corner'), hueForName('Quiet Corners'), 'a different name gets a different colour');
-  ok('the icon colour is stable per name so a rebuild does not change the brand');
+  // A preview can only be confirmed once. Taking the draft is what enforces that:
+  // a double-click on Build finds nothing the second time and creates nothing.
+  const plan = buildBlueprint({ name: 'Draft', description: 'gaming', members: 100 });
+  rememberDraft('1', '2', { plan });
+  assert.ok(peekDraft('1', '2'), 'the plan is held between the preview and the button');
+  assert.ok(takeDraft('1', '2')?.plan, 'and handed over once');
+  assert.equal(takeDraft('1', '2'), null, 'a second press finds nothing, so nothing builds twice');
+
+  const preview = previewPayload(plan, null);
+  const previewText = preview.embeds[0].data.fields.map((field) => `${field.name}\n${field.value}`).join('\n');
+  assert.match(previewText, /COMMUNITY|INFORMATION/, 'the preview groups channels by category');
+  assert.equal(preview.components[0].components[0].data.label, 'Build this server', 'and asks before building');
+  ok('a preview can only be confirmed once, and it shows the real structure');
 }
 
 {
-  const png = renderMonogramPng({ name: 'Quiet Corner', size: 512 });
-  assert.equal(png[0], 0x89, 'PNG signature');
-  assert.equal(png.toString('ascii', 1, 4), 'PNG');
-  assert.ok(png.length > 1000, 'and it is a complete image, not an empty file');
+  // The command has to say what it is going to ask for, and what each channel is
+  // for, before it asks for anything. A modal-first command would be shorter and
+  // would make the owner guess.
+  const payload = detailsPayload({ id: '1', name: 'Quiet Corner' });
+  const text = [payload.embeds[0].data.description, ...payload.embeds[0].data.fields.map((field) => field.value)].join('\n');
 
-  const big = renderMonogramPng({ name: 'Quiet Corner', size: 1024 });
-  const small = renderMonogramPng({ name: 'Quiet Corner', size: 64 });
-  assert.ok(big.length > small.length, 'size changes the output');
-
-  // Discord's limit is 10 MB for an icon; a malformed header would show up as a
-  // rejected upload with a useless error.
-  assert.ok(png.readUInt32BE(16) === 512, 'the IHDR records the width');
-  assert.ok(png.readUInt32BE(20) === 512, 'and the height');
-  ok('the icon is a valid PNG at every size, with the right header');
+  assert.match(text, /how many members/i, 'it asks for the member count');
+  assert.match(text, /what the server is for/i, 'and what the server is for');
+  assert.match(text, /channels you already/i, 'and whether any channels are wanted');
+  assert.match(text, /#dev-help|#lfg|#general/, 'it lists the channels so the owner knows what will exist');
+  assert.match(text, /does not make a logo/i, 'and it is honest that no logo is made');
+  assert.match(text, /Under 250 members/i, 'and explains how size changes the plan');
+  assert.equal(payload.components[0].components[0].data.label, 'Enter the details', 'the form is one button away');
+  ok('the command explains the channels and asks for the details before doing anything');
 }
 
 console.log(`\n${passed} checks passed.`);

@@ -21,7 +21,6 @@
  * config untouched rather than pointing at channels that were never created.
  */
 import { ChannelType, PermissionFlagsBits } from 'discord.js';
-import { renderMonogramPng } from './icon.js';
 import { planAgainstGuild } from './builder.js';
 import { rulesFingerprint, extractRules } from './rules.js';
 
@@ -110,9 +109,8 @@ function channelBody(kind, plan) {
  * @param {object} options.guild    the guild to build in
  * @param {object} options.plan     from `buildBlueprint`
  * @param {object} [options.actor]  { id, tag } for the audit row
- * @param {boolean} [options.icon]  whether to set the server icon from the name
  */
-export async function applyBlueprint({ client, guild, plan, actor = null, icon = true }) {
+export async function applyBlueprint({ client, guild, plan, actor = null }) {
   const steps = [];
   const record = (ok, label, detail = null) => {
     steps.push({ ok, label, detail });
@@ -329,21 +327,6 @@ export async function applyBlueprint({ client, guild, plan, actor = null, icon =
       } catch (err) {
         record(false, `Could not post in #${channel.name}`, err?.message ?? String(err));
       }
-    }
-  }
-
-  // --------------------------------------------------------------- the icon
-  if (icon) {
-    if (me.permissions.has(PermissionFlagsBits.ManageGuild)) {
-      try {
-        const png = renderMonogramPng({ name: plan.name, size: 512 });
-        await guild.setIcon(png, 'PRISM server build: monogram from the server name');
-        record(true, 'Set the server icon', 'monogram drawn from the name');
-      } catch (err) {
-        record(false, 'Could not set the server icon', err?.message ?? String(err));
-      }
-    } else {
-      record(false, 'Could not set the server icon', 'Manage Server is missing');
     }
   }
 

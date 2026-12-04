@@ -135,7 +135,7 @@ ${automationSections}
 
 <h2>What is deliberately not here</h2>
 <ul class="fx-not">
-<li><strong>Image generation.</strong> The server builder draws a monogram from the name. There is no image model, so it cannot draw artwork from a description.</li>
+<li><strong>Image generation.</strong> The server builder sets up channels, roles and permissions, not branding. There is no image model, so it cannot draw a logo or a server icon from a description.</li>
 <li><strong>Reading another bot's private database.</strong> PRISM can read what any bot leaves visible in your server — channels, roles and settings it posts — and nothing else.</li>
 <li><strong>Understanding arbitrary prose.</strong> The rules reader recognises a fixed set of rule types and quotes the line it came from. Anything else is listed as read but not enforceable instead of being guessed at.</li>
 </ul>

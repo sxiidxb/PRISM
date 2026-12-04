@@ -15,9 +15,8 @@
  *
  * What this deliberately does not do: it does not pretend to design a brand. The
  * description steers which *channels* exist (a coding server gets #dev-help, a
- * gaming server gets #clips), and the icon is a monogram drawn from the name.
- * There is no image model here, so the alternative would be a stock picture that
- * has nothing to do with the server.
+ * gaming server gets #clips), and anything the owner names is added verbatim. A
+ * logo or a server icon is not part of the job.
  */
 
 /**
@@ -128,6 +127,27 @@ export function sizeTier(count) {
   return SIZE_TIERS.find((tier) => n >= tier.min && n < tier.max) ?? SIZE_TIERS[SIZE_TIERS.length - 1];
 }
 
+/**
+ * "clips, LFG  #art" -> ['clips', 'lfg', 'art'].
+ *
+ * Lives here, not in the command, because both the slash command and the
+ * dashboard collect the same free text and the two must clean it identically.
+ */
+export function splitChannelList(raw) {
+  return (Array.isArray(raw) ? raw : String(raw ?? '').split(/[\n,]+/))
+    .map((entry) =>
+      String(entry ?? '')
+        .trim()
+        .replace(/^#+/, '')
+        .toLowerCase()
+        .replace(/\s+/g, '-')
+        .replace(/[^a-z0-9-_]/g, '')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 90),
+    )
+    .filter(Boolean);
+}
+
 /** Pick a purpose from free text. Falls through to a general community. */
 export function guessPurpose(text) {
   const haystack = String(text ?? '').toLowerCase();
@@ -193,6 +213,7 @@ export function blueprintRules({ name, purpose, hasResourceRole }) {
  * @param {string} [input.description] one or two sentences about the server
  * @param {number} [input.members]     rough member count, used to judge scale
  * @param {string} [input.purpose]     a PURPOSES key, or free text to guess from
+ * @param {string[]} [input.extraChannels] channel names the owner asked for by hand
  * @param {object} [input.features]    { tickets, resources, welcome, logs, voice, verification }
  */
 export function buildBlueprint(input = {}) {
@@ -200,6 +221,12 @@ export function buildBlueprint(input = {}) {
   const description = String(input.description ?? '').trim().slice(0, 300);
   const members = Number(input.members) || 0;
   const tier = sizeTier(members);
+
+  // Names the owner typed. Cleaned here as well as in the command, because this
+  // function is the only way a plan is made and the dashboard calls it directly.
+  // A name that collides with a channel the plan already has is dropped rather
+  // than created twice - the dedupe below does that.
+  const requested = splitChannelList(Array.isArray(input.extraChannels) ? input.extraChannels : []);
 
   const purpose =
     PURPOSES.find((entry) => entry.key === input.purpose) ?? guessPurpose(`${input.purpose ?? ''} ${description}`);
@@ -288,6 +315,12 @@ export function buildBlueprint(input = {}) {
   });
 
   // ------------------------------------------------------------ categories
+  //
+  // Names the owner typed go into COMMUNITY, but a plan cannot contain the same
+  // channel twice. The dedupe below the array keeps the first occurrence, so a
+  // typed "rules" is dropped in favour of the real #rules at the top.
+  const ownerChannels = requested;
+
   const everyoneReadOnly = [
     { target: 'everyone', allow: ['ViewChannel', 'ReadMessageHistory'], deny: ['SendMessages', 'AddReactions'] },
     { target: 'staff', allow: ['SendMessages', 'AddReactions'] },
@@ -336,6 +369,14 @@ export function buildBlueprint(input = {}) {
         { key: 'general', name: 'general', topic: description || 'Say hello.' },
         { key: 'off-topic', name: 'off-topic', topic: 'Anything that does not fit elsewhere.' },
         ...purpose.channels.map((channel, index) => ({ key: `purpose-${index}`, ...channel })),
+        // Channels the owner asked for by name sit after the purpose ones, with a
+        // generic topic: inventing a description for a channel we do not understand
+        // would be worse than leaving it for the owner to write.
+        ...ownerChannels.map((channelName, index) => ({
+          key: `owner-${index}`,
+          name: channelName,
+          topic: null,
+        })),
         { key: 'suggestions', name: 'suggestions', topic: 'Ideas for the server.', extra: true },
         { key: 'counting', name: 'counting', topic: 'Count up, one number per message.', extra: true },
       ],
@@ -372,6 +413,22 @@ export function buildBlueprint(input = {}) {
       ],
     },
   ];
+
+  // One channel name, once. The typed list can collide with a purpose channel or
+  // with the skeleton, and Discord rejects duplicate names inside the same
+  // category - but a duplicate across categories is only confusing, so the whole
+  // plan is deduped in order of appearance.
+  {
+    const seen = new Set();
+    for (const category of categories) {
+      category.channels = category.channels.filter((channel) => {
+        const key = channel.name.toLowerCase();
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+    }
+  }
 
   // Scale the noise down for a small server, up for a big one. Extra channels
   // are the ones marked `extra`, so the core set never disappears.
