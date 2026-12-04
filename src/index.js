@@ -157,8 +157,8 @@ client.once(Events.ClientReady, async (ready) => {
     warn('The Server Members intent is not enabled; the join gate and account-age checks will not work.');
   }
 
-  // With no owner id nobody is an owner, so no server can ever be switched on and
-  // the bot stays silent in every server. Say that once, plainly, at startup.
+  // The owner id now has a default, so this only fires on a deliberately emptied
+  // value. Say it plainly, once, because an ownerless bot replies but never acts.
   if (!env.ownerId) {
     warn(
       'OWNER_DISCORD_ID is empty. Nobody can activate a server, so PRISM will reply to commands but ' +

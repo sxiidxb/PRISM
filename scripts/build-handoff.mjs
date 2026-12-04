@@ -277,8 +277,10 @@ The page shows the server it found and asks before changing anything, so a typo
 cannot switch on the wrong community.
 
 To make yourself the owner, put **your own** Discord user ID in
-\`OWNER_DISCORD_ID\`. If you leave it empty nobody is an owner, no server can be
-activated, and the bot will reply to commands but never act on a message.
+\`OWNER_DISCORD_ID\`. It defaults to the operator's id, so a fresh copy activates
+the operator's own servers immediately; set it to yours and the copy is yours. If
+you deliberately empty it, nobody is an owner, no server can be activated, and the
+bot will reply to commands but never act on a message.
 
 ## Checks
 
@@ -314,8 +316,8 @@ The order to check, which is also the order \`npm run doctor\` reports:
    registers against the token's application and warns when the two disagree.
 3. **The two privileged intents are off.** Without Message Content nothing is
    scanned; without Server Members the join gate cannot see anyone.
-4. **\`OWNER_DISCORD_ID\` is empty.** Then nobody is an owner, no server can be
-   activated, and the bot answers commands but never acts on a message.
+4. **\`OWNER_DISCORD_ID\` was emptied on purpose.** Then nobody is an owner, no
+   server can be activated, and the bot answers commands but never acts on a message.
 5. **The server is someone else's and has not been approved yet.** That is the
    consent gate, not a fault. They press **Request activation** in Discord.
 
