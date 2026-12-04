@@ -56,7 +56,7 @@ export const COMMAND_META = {
   'schedule-cancel': { category: 'community', note: 'Cancel a scheduled post' },
 
   // Growth: the two features that set a server up rather than police it.
-  'prism-build': { category: 'growth', note: 'Describe a server and PRISM builds it' },
+  'prism-build': { category: 'growth', note: 'Ask for the details, explain the plan, then build the channels, roles and permissions' },
   giveaway: { category: 'growth', note: 'Run a timed giveaway with a spinner wheel' },
   suggestion: { category: 'growth', note: 'Approve or decline a suggestion' },
 
