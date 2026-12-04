@@ -8,12 +8,11 @@ import {
   PermissionFlagsBits,
   SlashCommandBuilder,
 } from 'discord.js';
-import { xpForLevel } from '../services/levels.js';
 
 const rank = {
   data: new SlashCommandBuilder()
     .setName('rank')
-    .setDescription('Show your XP and level')
+    .setDescription('Show your XP, level and points')
     .setContexts(InteractionContextType.Guild)
     .addUserOption((option) => option.setName('user').setDescription('Member')),
   async execute(interaction, client) {
@@ -21,18 +20,36 @@ const rank = {
     if (!(await requireModule(interaction, client, 'pulse'))) return;
 
     const user = interaction.options.getUser('user') ?? interaction.user;
-    const levels = client.store.getLevels(interaction.guildId);
-    const data = levels[user.id] ?? { xp: 0, level: 0 };
-    const next = xpForLevel(data.level + 1);
-    const currentFloor = xpForLevel(data.level);
+    const config = client.store.getGuild(interaction.guildId);
+    const data = client.store.levelForUser(interaction.guildId, user.id);
+    const { xpForLevel, formatCountdown, nextWeeklyReset } = await import('../services/levels.js');
+    const { moduleTheme } = await import('../services/presets.js');
+
+    const level = data.level ?? 0;
+    const xp = data.xp ?? 0;
+    const next = xpForLevel(level + 1);
+    const currentFloor = xpForLevel(level);
+    const theme = moduleTheme(config, 'leveling');
+
+    const resetAt = config.levels.weekly?.nextResetAt ?? nextWeeklyReset(config.levels.weekly ?? {});
+    const into = Math.min(1, Math.max(0, (xp - currentFloor) / Math.max(1, next - currentFloor)));
+    const barLength = 12;
+    const filled = Math.round(into * barLength);
 
     const embed = new EmbedBuilder()
-      .setColor(0x22c55e)
-      .setTitle(`${user.username} — level ${data.level}`)
-      .setDescription(`**${data.xp} XP** total · ${Math.max(0, next - data.xp)} XP to level ${data.level + 1}`)
-      .setFooter({
-        text: `${data.xp - currentFloor}/${Math.max(1, next - currentFloor)} into this level`,
-      });
+      .setColor(Number.parseInt(theme.accent.replace('#', ''), 16))
+      .setTitle(`${theme.badge} ${user.username} — level ${level}`)
+      .setDescription(
+        [
+          `\`${'█'.repeat(filled)}${'░'.repeat(barLength - filled)}\` ${Math.round(into * 100)}%`,
+          '',
+          `**${xp}** total XP · **${next - xp}** to level ${level + 1}`,
+          `**${data.weeklyXp ?? 0}** XP this week`,
+          `**${data.points ?? 0}** points`,
+        ].join('\n'),
+      )
+      .setThumbnail(user.displayAvatarURL({ size: 128 }))
+      .setFooter({ text: `Weekly reset in ${formatCountdown(resetAt - Date.now())}` });
 
     await interaction.reply({ embeds: [embed] });
   },
@@ -41,28 +58,70 @@ const rank = {
 const leaderboard = {
   data: new SlashCommandBuilder()
     .setName('leaderboard')
-    .setDescription('Top members by XP')
-    .setContexts(InteractionContextType.Guild),
+    .setDescription('Top members by XP, with the weekly board and reset timer')
+    .setContexts(InteractionContextType.Guild)
+    .addStringOption((option) =>
+      option
+        .setName('period')
+        .setDescription('All-time or this week')
+        .addChoices({ name: 'This week', value: 'weekly' }, { name: 'All time', value: 'all' }),
+    ),
   async execute(interaction, client) {
     const { requireModule } = await import('./guards.js');
     if (!(await requireModule(interaction, client, 'pulse'))) return;
 
-    const top = client.store.topLevels(interaction.guildId, 10);
+    const period = interaction.options.getString('period') ?? 'weekly';
+    const config = client.store.getGuild(interaction.guildId);
+    const { formatCountdown, nextWeeklyReset } = await import('../services/levels.js');
+    const { moduleTheme } = await import('../services/presets.js');
+    const { env } = await import('../config.js');
+
+    const top =
+      period === 'all'
+        ? client.store.topLevels(interaction.guildId, 10)
+        : client.store.topWeeklyLevels(interaction.guildId, 10);
+
+    const medals = ['🥇', '🥈', '🥉'];
+    const valueOf = (entry) => (period === 'all' ? entry.xp : entry.weeklyXp);
+
+    const resetAt = config.levels.weekly?.nextResetAt ?? nextWeeklyReset(config.levels.weekly ?? {});
+    const theme = moduleTheme(config, 'leveling');
+
     const embed = new EmbedBuilder()
-      .setColor(0x22c55e)
+      .setColor(Number.parseInt(theme.accent.replace('#', ''), 16))
       .setTitle(`Leaderboard · ${interaction.guild.name}`)
       .setDescription(
         top.length
           ? top
               .map(
                 (entry, index) =>
-                  `**${index + 1}.** <@${entry.userId}> — level ${entry.level} · ${entry.xp} XP`,
+                  `${medals[index] ?? `**${index + 1}.**`} <@${entry.userId}> — level ${entry.level ?? 0} · ${valueOf(entry)} XP · ${entry.points ?? 0} points`,
               )
               .join('\n')
-          : 'Nobody has earned XP yet. Start chatting!',
-      );
+          : period === 'weekly'
+            ? 'Nobody has earned weekly XP yet. Chat to get on the board.'
+            : 'Nobody has earned XP yet. Start chatting!',
+      )
+      .setFooter({
+        text: `${period === 'weekly' ? `Weekly reset in ${formatCountdown(resetAt - Date.now())}` : 'All-time totals'} · Total XP is never wiped`,
+      });
 
-    await interaction.reply({ embeds: [embed] });
+    const components = [];
+    const slug = config.levels.leaderboard?.vanitySlug;
+    const url = slug ? `${env.dashboardBaseUrl}/lb/${slug}` : `${env.dashboardBaseUrl}/g/${interaction.guildId}/levels`;
+    const buttons = [];
+    if (config.levels.leaderboard?.joinButtonLabel && config.levels.leaderboard?.joinButtonUrl) {
+      buttons.push(
+        new ButtonBuilder()
+          .setStyle(ButtonStyle.Link)
+          .setLabel(config.levels.leaderboard.joinButtonLabel.slice(0, 80))
+          .setURL(config.levels.leaderboard.joinButtonUrl),
+      );
+    }
+    buttons.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Full leaderboard').setURL(url));
+    components.push(new ActionRowBuilder().addComponents(...buttons));
+
+    await interaction.reply({ embeds: [embed], components });
   },
 };
 

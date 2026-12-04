@@ -7,6 +7,7 @@ export async function handleComponent(interaction, client) {
 
   const [, kind, ...rest] = interaction.customId.split(':');
   if (kind === 'role') return toggleRole(interaction, rest.join(':'));
+  if (kind === 'roles') return roleMenu(interaction, client, rest);
   if (kind === 'giveaway') return giveawayButton(interaction, client);
   if (kind === 'appeal') {
     if (rest[0] === 'approve' || rest[0] === 'deny') return appealDecision(interaction, client, rest[0], rest[1]);
@@ -50,8 +51,54 @@ async function toggleRole(interaction, roleId) {
   });
 }
 
-// --------------------------------------------------------------- tickets
+/**
+ * A self-assign role menu.
+ *
+ * The menu is a set of toggles: the selected values are the roles the member
+ * should end up with, and anything on the panel they did not select is removed.
+ * That is what people expect from a "pick your roles" menu, and it cannot leave
+ * someone with a role they can never take off again.
+ */
+async function roleMenu(interaction, client, rest) {
+  const [, panelId] = rest;
+  const config = client.store.getGuild(interaction.guildId);
+  const panel = (config.reactionRoles?.panels ?? []).find((entry) => entry.id === panelId);
 
+  if (!panel) {
+    await interaction.reply({ content: 'That role panel no longer exists.', flags: MessageFlags.Ephemeral });
+    return;
+  }
+
+  if (!interaction.member?.roles?.cache) {
+    await interaction.reply({
+      content: 'I could not read your roles. Try again in a moment.',
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+  const { applyRoleSelection } = await import('../services/utilities.js');
+  const result = await applyRoleSelection({
+    guild: interaction.guild,
+    member: interaction.member,
+    panel,
+    selected: interaction.values,
+  });
+
+  const lines = [];
+  if (result.added.length) lines.push(`Added: ${result.added.map((id) => `<@&${id}>`).join(', ')}`);
+  if (result.removed.length) lines.push(`Removed: ${result.removed.map((id) => `<@&${id}>`).join(', ')}`);
+  if (!lines.length) lines.push('Nothing changed.');
+  if (result.errors.length) {
+    lines.push(`Could not change: ${result.errors.map((entry) => entry.message).join('; ')}`);
+  }
+
+  await interaction.editReply({ content: lines.join('\n') });
+}
+
+// --------------------------------------------------------------- tickets
 async function openTicketButton(interaction, client) {
   // Acknowledge first: creating a channel can take longer than Discord's 3s.
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });

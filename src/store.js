@@ -17,6 +17,9 @@ const COLLECTIONS = [
   'giveaways',
   'appeals',
   'avatars',
+  'purchases',
+  'invites',
+  'achievements',
   'meta',
 ];
 
@@ -131,9 +134,133 @@ export const DEFAULT_GUILD_CONFIG = Object.freeze({
   levels: {
     enabled: true,
     announce: true,
+    // Where a level-up is announced. Null means "the channel they were in".
+    announceChannelId: null,
     // `{ level, roleId }`. Empty means levels are cosmetic, which is fine.
     roles: [],
+    xp: { min: 15, max: 25, cooldownSeconds: 60 },
+    // Points are the shop currency. Earned on the same message as XP, with its
+    // own cooldown so a server can pay more slowly than it levels people.
+    points: { perMessage: 1, cooldownSeconds: 60 },
+    // Staff testing and bot channels should not inflate the ladder.
+    excludedRoleIds: [],
+    excludedChannelIds: [],
+    // The weekly board is separate from the all-time one: `weeklyXp` is reset on
+    // a schedule, `xp` never is. Reset is a stored timestamp, so a restart in the
+    // middle of the week does not restart the week.
+    weekly: {
+      enabled: true,
+      // 1 = Monday, in the guild's own timezone-less sense: the bot uses UTC.
+      resetWeekday: 1,
+      resetHour: 0,
+      announceChannelId: null,
+      nextResetAt: null,
+    },
+    // A public leaderboard page on the dashboard, and the button that opens it.
+    leaderboard: {
+      vanitySlug: null,
+      joinButtonLabel: null,
+      joinButtonUrl: null,
+    },
   },
+
+  // Themes and the four styled cards. `theme` stores one palette key per module,
+  // so a server can use Solar Flare for welcomes and Midnight Dusk for rules.
+  theme: {
+    welcome: 'prism',
+    rules: 'prism',
+    schedule: 'prism',
+    announcements: 'prism',
+    leveling: 'prism',
+    roles: 'prism',
+  },
+
+  cards: {
+    welcome: {
+      enabled: true,
+      title: 'Welcome to {server}',
+      body: 'Hey {user}, you are member **#{count}**. Start with the rules, then say hello.',
+      // `{ label, url }`. Empty means the link is left out.
+      links: [],
+      showAvatar: true,
+      showMemberCount: true,
+    },
+    rules: {
+      title: 'Server rules',
+      intro: 'By staying here you agree to these rules.',
+      footer: 'Breaking a rule is handled by staff, not by argument.',
+      numbered: true,
+      // Used only when the server has no confirmed rules to draw from. One rule
+      // per line on the dashboard.
+      lines: [],
+    },
+    schedule: {
+      title: 'This week',
+      timezone: 'UTC',
+      // `{ day, time, activity, tag }`
+      entries: [],
+    },
+    announcements: {
+      title: 'Announcement',
+      // Role pinged with an announcement. Null means no ping.
+      pingRoleId: null,
+      channelId: null,
+    },
+  },
+
+  // Points shop. Items are the economy store: each one costs points and can
+  // grant a role. `stock` null means unlimited.
+  shop: {
+    enabled: true,
+    logChannelId: null,
+    items: [],
+  },
+
+  birthdays: {
+    enabled: false,
+    channelId: null,
+    message: 'Happy birthday {user}! 🎂',
+  },
+
+  achievements: {
+    enabled: true,
+    announce: true,
+    channelId: null,
+  },
+
+  // Invite tracking. `joinLogChannelId` is where a join is attributed to an
+  // inviter; the counts themselves live in a top-level collection.
+  inviteTracker: {
+    enabled: false,
+    logChannelId: null,
+  },
+
+  // Reaction role panels saved so the dashboard can list and delete them. The
+  // buttons themselves carry the role id, so a restart does not break them.
+  reactionRoles: { panels: [] },
+
+  // Channel counters: a voice channel whose name is rewritten to a live number.
+  // `type` picks the source; `social` uses `value`, which the owner updates.
+  counters: {
+    enabled: false,
+    channels: [],
+  },
+
+  // Temporary text channels: `/temp-channel` makes one that is deleted after
+  // `minutes`. The row lives in tasks, this is the default shape.
+  tempChannels: {
+    enabled: true,
+    defaultMinutes: 60,
+    categoryId: null,
+  },
+
+  // Repeating messages, posted every N minutes in a channel. Stored as tasks so
+  // a restart resumes them instead of losing the schedule.
+  timedMessages: { enabled: true },
+
+  // Per-server bot nickname. Discord's bot username is global, so this is the
+  // one part of "personalise the bot" that is honestly per server.
+  personalizer: { enabled: false, nickname: null },
 
   verification: {
     enabled: false,
@@ -172,7 +299,20 @@ export const DEFAULT_GUILD_CONFIG = Object.freeze({
     },
   },
 
-  tickets: { staffRoleId: null, categoryId: null, logChannelId: null, counter: 0 },
+  tickets: {
+    staffRoleId: null,
+    categoryId: null,
+    logChannelId: null,
+    counter: 0,
+    // How many embeds the panel and the per-ticket introduction may use. Discord
+    // allows 10; the owner sets a lower cap so the messages stay readable.
+    panelEmbeds: 1,
+    introEmbeds: 1,
+    // Keep a transcript of a ticket whose channel is deleted by hand, not only
+    // one closed with the button.
+    transcriptOnChannelDelete: true,
+    introMessage: null,
+  },
 
   // Which message is the current sticky, per channel. Persisted so a restart
   // replaces the old sticky instead of leaving a duplicate behind.
@@ -322,7 +462,25 @@ export class Store {
       // Avatar hashes recently seen, so a batch of accounts sharing one picture
       // can be recognised. Pruned by age, never kept beyond `AVATAR_TTL_DAYS`.
       avatars: [],
-      meta: { caseCounter: 0, auditCounter: 0, requestCounter: 0, threadCounter: 0, appealCounter: 0 },
+      // Points-shop purchases. Kept so a refund or an audit is possible, and so
+      // a per-item cooldown survives a restart.
+      purchases: [],
+      // Who invited whom, per guild and inviter. A join is attributed once.
+      invites: {},
+      // Achievements already unlocked, per guild and user, so one is announced
+      // once and not on every message after it.
+      achievements: {},
+      meta: {
+        caseCounter: 0,
+        auditCounter: 0,
+        requestCounter: 0,
+        threadCounter: 0,
+        appealCounter: 0,
+        taskCounter: 0,
+        counterId: 0,
+        shopId: 0,
+        panelId: 0,
+      },
     };
     this.saveTimer = null;
     this.saving = null;
@@ -621,8 +779,11 @@ export class Store {
     // Appeals hold a banned person's own words, which is their content.
     this.data.appeals = this.data.appeals.filter((entry) => entry.guildId !== guildId);
     this.data.avatars = this.data.avatars.filter((entry) => entry.guildId !== guildId);
+    this.data.purchases = this.data.purchases.filter((entry) => entry.guildId !== guildId);
     delete this.data.guilds[guildId];
     delete this.data.levels[guildId];
+    delete this.data.invites[guildId];
+    delete this.data.achievements[guildId];
     const removed = {
       guild: hadGuild,
       cases: cases - this.data.cases.length,
@@ -649,6 +810,9 @@ export class Store {
       'modmailThreads',
       'appeals',
       'avatars',
+      'purchases',
+      'invites',
+      'achievements',
     ]) {
       this.dirty.add(key);
     }
@@ -760,7 +924,303 @@ export class Store {
       .slice(0, limit);
   }
 
-  // ------------------------------------------------------ website post sync
+  /** The weekly board: sorted by `weeklyXp`, so the reset is visible immediately. */
+  topWeeklyLevels(guildId, limit = 10) {
+    const levels = this.data.levels[guildId] ?? {};
+    return Object.entries(levels)
+      .map(([userId, data]) => ({ userId, ...data }))
+      .filter((entry) => (entry.weeklyXp ?? 0) > 0)
+      .sort((a, b) => (b.weeklyXp ?? 0) - (a.weeklyXp ?? 0))
+      .slice(0, limit);
+  }
+
+  levelForUser(guildId, userId) {
+    return this.data.levels[guildId]?.[userId] ?? { xp: 0, level: 0, weeklyXp: 0, points: 0 };
+  }
+
+  /**
+   * Zero every member's `weeklyXp` and record the window that just ended.
+   *
+   * The all-time `xp` and the spendable `points` are deliberately untouched: the
+   * reset is about the weekly race, not about erasing someone's history or their
+   * balance. `lastWeekly` keeps the winners so the recap can be posted.
+   */
+  resetWeekly(guildId, nextResetAt = null) {
+    const levels = this.data.levels[guildId] ?? {};
+    const winners = Object.entries(levels)
+      .map(([userId, data]) => ({ userId, weeklyXp: data.weeklyXp ?? 0, xp: data.xp ?? 0, level: data.level ?? 0 }))
+      .filter((entry) => entry.weeklyXp > 0)
+      .sort((a, b) => b.weeklyXp - a.weeklyXp)
+      .slice(0, 3);
+
+    for (const data of Object.values(levels)) {
+      data.weeklyXp = 0;
+      data.weeklyResetAt = Date.now();
+    }
+
+    const config = this.getGuild(guildId);
+    config.levels.weekly = config.levels.weekly ?? {};
+    config.levels.weekly.lastResetAt = Date.now();
+    config.levels.weekly.lastWinners = winners;
+    if (nextResetAt) config.levels.weekly.nextResetAt = nextResetAt;
+
+    this.touch('levels');
+    this.touch('guilds');
+    return { winners };
+  }
+
+  // ------------------------------------------------------------------- shop
+  /**
+   * Shop items live on the guild config, so a purchase is one write and the item
+   * list cannot drift from the settings page. Ids are per guild and stable, so a
+   * purchase log row still points at something meaningful after a rename.
+   */
+  shopItems(guildId) {
+    return this.getGuild(guildId).shop?.items ?? [];
+  }
+
+  findShopItem(guildId, itemId) {
+    return this.shopItems(guildId).find((item) => item.id === itemId) ?? null;
+  }
+
+  /**
+   * Replace the item list. Incoming items are validated against the live guild by
+   * the caller; here the only jobs are assigning ids and de-duplicating them.
+   */
+  saveShopItems(guildId, items) {
+    const config = this.getGuild(guildId);
+    config.shop = config.shop ?? { enabled: true, logChannelId: null, items: [] };
+
+    const seen = new Set();
+    const incomingIds = (Array.isArray(items) ? items : []).map((item) => item?.id).filter(Boolean);
+    config.shop.items = (Array.isArray(items) ? items : [])
+      .filter((item) => item && typeof item.name === 'string' && item.name.trim())
+      .map((item) => {
+        let id = typeof item.id === 'string' && item.id ? item.id : null;
+        if (!id || seen.has(id)) {
+          do {
+            this.data.meta.shopId = (this.data.meta.shopId ?? 0) + 1;
+            id = `item-${this.data.meta.shopId}`;
+          } while (seen.has(id));
+        }
+        seen.add(id);
+        return { ...item, id };
+      });
+
+    // Any id the page no longer mentions is gone, which is how deleting works.
+    void incomingIds;
+
+    this.touchGuild(guildId);
+    return config.shop.items;
+  }
+
+  addShopItem(guildId, item) {
+    const config = this.getGuild(guildId);
+    config.shop = config.shop ?? { enabled: true, logChannelId: null, items: [] };
+    this.data.meta.shopId = (this.data.meta.shopId ?? 0) + 1;
+    const entry = { ...item, id: `item-${this.data.meta.shopId}` };
+    config.shop.items.push(entry);
+    this.touchGuild(guildId);
+    return entry;
+  }
+
+  removeShopItem(guildId, itemId) {
+    const config = this.getGuild(guildId);
+    const items = config.shop?.items ?? [];
+    const index = items.findIndex((item) => item.id === itemId);
+    if (index === -1) return false;
+    items.splice(index, 1);
+    this.touchGuild(guildId);
+    return true;
+  }
+
+  /**
+   * Record a purchase. Kept in its own collection rather than on the member's
+   * level row: purchases are a log with timestamps, and the cooldown check needs
+   * to look at the most recent one per item.
+   */
+  addPurchase({ guildId, userId, itemId, itemName, cost, roleId = null }) {
+    const entry = {
+      id: (this.data.meta.purchaseId = (this.data.meta.purchaseId ?? 0) + 1),
+      guildId,
+      userId,
+      itemId,
+      itemName,
+      cost,
+      roleId,
+      at: Date.now(),
+    };
+    this.data.purchases.push(entry);
+    // Not unbounded: a busy shop would otherwise grow forever.
+    if (this.data.purchases.length > 20_000) {
+      this.data.purchases.splice(0, this.data.purchases.length - 20_000);
+    }
+    this.touch('purchases');
+    return entry;
+  }
+
+  lastPurchase(guildId, userId, itemId) {
+    for (let index = this.data.purchases.length - 1; index >= 0; index -= 1) {
+      const entry = this.data.purchases[index];
+      if (entry.guildId === guildId && entry.userId === userId && entry.itemId === itemId) return entry;
+    }
+    return null;
+  }
+
+  listPurchases(guildId, { limit = 50 } = {}) {
+    return this.data.purchases
+      .filter((entry) => entry.guildId === guildId)
+      .sort((a, b) => b.at - a.at)
+      .slice(0, limit);
+  }
+
+  /**
+   * Spend points atomically.
+   *
+   * The check and the deduction happen in one synchronous pass, so two rapid
+   * purchases cannot both see the same balance and both succeed. Returns
+   * `{ ok: true, balance }` or `{ ok: false, balance, reason }`.
+   */
+  spendPoints(guildId, userId, amount) {
+    const cost = Math.max(0, Math.floor(Number(amount) || 0));
+    const levels = this.getLevels(guildId);
+    const current = levels[userId] ?? { xp: 0, level: 0, weeklyXp: 0, points: 0, at: 0 };
+    const balance = Math.max(0, Math.floor(current.points ?? 0));
+    if (balance < cost) return { ok: false, balance, reason: 'insufficient' };
+
+    current.points = balance - cost;
+    levels[userId] = current;
+    this.touch('levels');
+    return { ok: true, balance: current.points };
+  }
+
+  addPoints(guildId, userId, amount) {
+    const levels = this.getLevels(guildId);
+    const current = levels[userId] ?? { xp: 0, level: 0, weeklyXp: 0, points: 0, at: 0 };
+    current.points = Math.max(0, Math.floor((current.points ?? 0) + Number(amount || 0)));
+    levels[userId] = current;
+    this.touch('levels');
+    return current.points;
+  }
+
+  // ------------------------------------------------------------- invites
+  /** Attribute one join to an inviter. A join is only ever counted once. */
+  recordInvite(guildId, inviterId, invitedId, code = null) {
+    if (!this.data.invites[guildId]) this.data.invites[guildId] = {};
+    const guild = this.data.invites[guildId];
+    if (!guild[inviterId]) guild[inviterId] = { count: 0, members: [] };
+
+    const entry = guild[inviterId];
+    if (entry.members.includes(invitedId)) return { counted: false, count: entry.count };
+
+    entry.count += 1;
+    entry.members.push(invitedId);
+    // Cap the member list: the number is the feature, the list is a nicety.
+    if (entry.members.length > 500) entry.members.splice(0, entry.members.length - 500);
+    entry.lastAt = Date.now();
+    entry.lastCode = code;
+
+    this.touch('invites');
+    return { counted: true, count: entry.count };
+  }
+
+  inviteCount(guildId, inviterId) {
+    return this.data.invites[guildId]?.[inviterId]?.count ?? 0;
+  }
+
+  topInviters(guildId, limit = 10) {
+    const guild = this.data.invites[guildId] ?? {};
+    return Object.entries(guild)
+      .map(([userId, data]) => ({ userId, ...data }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, limit);
+  }
+
+  // -------------------------------------------------------- achievements
+  /** Returns true the first time this achievement is unlocked for this member. */
+  unlockAchievement(guildId, userId, key) {
+    if (!this.data.achievements[guildId]) this.data.achievements[guildId] = {};
+    const guild = this.data.achievements[guildId];
+    if (!guild[userId]) guild[userId] = [];
+    if (guild[userId].includes(key)) return false;
+    guild[userId].push(key);
+    this.touch('achievements');
+    return true;
+  }
+
+  achievementsFor(guildId, userId) {
+    return this.data.achievements[guildId]?.[userId] ?? [];
+  }
+
+  achievementCount(guildId) {
+    const guild = this.data.achievements[guildId] ?? {};
+    return Object.values(guild).reduce((sum, list) => sum + list.length, 0);
+  }
+
+  // ------------------------------------------------------ reaction roles
+  addReactionPanel(guildId, panel) {
+    const config = this.getGuild(guildId);
+    config.reactionRoles = config.reactionRoles ?? { panels: [] };
+    this.data.meta.panelId = (this.data.meta.panelId ?? 0) + 1;
+    const entry = { ...panel, id: `panel-${this.data.meta.panelId}`, createdAt: Date.now() };
+    config.reactionRoles.panels.push(entry);
+    this.touchGuild(guildId);
+    return entry;
+  }
+
+  listReactionPanels(guildId) {
+    return this.getGuild(guildId).reactionRoles?.panels ?? [];
+  }
+
+  removeReactionPanel(guildId, panelId) {
+    const config = this.getGuild(guildId);
+    const panels = config.reactionRoles?.panels ?? [];
+    const index = panels.findIndex((panel) => panel.id === panelId);
+    if (index === -1) return false;
+    panels.splice(index, 1);
+    this.touchGuild(guildId);
+    return true;
+  }
+
+  // ----------------------------------------------------------- counters
+  saveCounters(guildId, channels) {
+    const config = this.getGuild(guildId);
+    config.counters = config.counters ?? { enabled: false, channels: [] };
+    return config.counters.channels;
+  }
+
+  setCounterValue(guildId, counterId, value) {
+    const config = this.getGuild(guildId);
+    const counter = (config.counters?.channels ?? []).find((entry) => entry.id === counterId);
+    if (!counter) return null;
+    counter.value = value;
+    counter.updatedAt = Date.now();
+    this.touchGuild(guildId);
+    return counter;
+  }
+
+  // ------------------------------------------------------------ birthdays
+  /**
+   * Birthdays are stored on the level row because they belong to the same person
+   * in the same guild, and that row is already the per-user record the bot keeps.
+   */
+  setBirthday(guildId, userId, month, day) {
+    const levels = this.getLevels(guildId);
+    const current = levels[userId] ?? { xp: 0, level: 0, weeklyXp: 0, points: 0, at: 0 };
+    current.birthday = { month, day };
+    levels[userId] = current;
+    this.touch('levels');
+    return current.birthday;
+  }
+
+  birthdaysOn(guildId, month, day) {
+    const levels = this.data.levels[guildId] ?? {};
+    return Object.entries(levels)
+      .filter(([, data]) => data.birthday?.month === month && data.birthday?.day === day)
+      .map(([userId]) => userId);
+  }
+
+  // --------------------------------------------------------- website post sync
   /**
    * The stored Discord message for a feed item, if we already posted it. This is
    * what lets an "updated" post edit its message instead of posting a duplicate.
@@ -992,7 +1452,7 @@ export class Store {
    * they are cleaned up by the voice sweep, not by the post scheduler, and
    * letting them into this list would keep them in the due set forever.
    */
-  dueTasks(now = Date.now(), { excludeKinds = ['tempVoice'] } = {}) {
+  dueTasks(now = Date.now(), { excludeKinds = ['tempVoice', 'tempChannel'] } = {}) {
     return this.data.tasks.filter(
       (entry) =>
         entry.status === 'pending' &&

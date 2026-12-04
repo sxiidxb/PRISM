@@ -56,6 +56,7 @@ export async function runDueTasks(client, now = Date.now()) {
     // The dashboard switch is the owner's "off", so a queued post waits rather
     // than disappearing: it runs as soon as the switch is back on.
     if (task.kind === 'announcement' && !config.automations?.scheduled?.enabled) continue;
+    if (task.kind === 'timedMessage' && !config.timedMessages?.enabled) continue;
 
     const channel = guild.channels.cache.get(task.channelId);
 
@@ -98,6 +99,15 @@ export async function runDueTasks(client, now = Date.now()) {
 /** Send whatever a task describes. Returns the message, or null on failure. */
 async function deliverTask(client, task, channel) {
   const payload = task.payload ?? {};
+
+  // A repeating timed message carries its own text, and may have a title.
+  if (task.kind === 'timedMessage') {
+    const embed = new EmbedBuilder()
+      .setColor(COLORS.prism)
+      .setDescription(String(payload.text ?? '').slice(0, 4000));
+    if (payload.title) embed.setTitle(String(payload.title).slice(0, 256));
+    return safeSend(channel, { embeds: [embed], allowedMentions: { parse: [] } });
+  }
 
   const embed = new EmbedBuilder()
     .setColor(COLORS.prism)
@@ -442,6 +452,8 @@ export async function runDueGiveaways(client, now = Date.now()) {
  */
 export function startScheduler(client) {
   let running = false;
+  let lastBirthdayCheck = 0;
+  let lastCounterRefresh = 0;
 
   const tick = async () => {
     if (running) return;
@@ -453,6 +465,32 @@ export function startScheduler(client) {
       // while the bot was offline.
       const { sweepTempVoices } = await import('../automation/message.js');
       await sweepTempVoices(client);
+
+      // Temporary text channels have their own expiry, stored as a task.
+      const { sweepTempChannels, runBirthdays, refreshCounters } = await import('./utilities.js');
+      await sweepTempChannels(client);
+
+      // The weekly XP reset. Cheap to call every tick: it only does work when a
+      // stored `nextResetAt` has passed, and that timestamp is the schedule.
+      const { runWeeklyResets } = await import('./levels.js');
+      await runWeeklyResets(client);
+
+      // Birthdays are a once-a-day job, so it runs at most every ten minutes and
+      // the store records the date it last posted for.
+      if (Date.now() - lastBirthdayCheck > 10 * 60_000) {
+        lastBirthdayCheck = Date.now();
+        await runBirthdays(client);
+      }
+
+      // Counters are rate-limited by Discord, so a slow cadence is deliberate.
+      if (Date.now() - lastCounterRefresh > 10 * 60_000) {
+        lastCounterRefresh = Date.now();
+        for (const guild of client.guilds.cache.values()) {
+          const config = client.store.getGuild(guild.id);
+          if (!licenseState(config).active) continue;
+          await refreshCounters(client, guild, config).catch(() => {});
+        }
+      }
     } catch (err) {
       logError('Scheduler tick failed', err.message);
     } finally {

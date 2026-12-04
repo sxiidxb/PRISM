@@ -12,6 +12,8 @@ import { ownerCommands } from './owner.js';
 import { moderationCommands } from './moderation.js';
 import { engagementCommands } from './engagement.js';
 import { coreCommands } from './core.js';
+import { cardCommands } from './cards.js';
+import { utilityExtras } from './utilities.js';
 import { messageCommands } from './say.js';
 import { modmailCommands } from './modmail.js';
 import { scheduleCommands } from './schedule.js';
@@ -34,6 +36,8 @@ export const commands = [
   ...suggestionCommands,
   build,
   ...utilityCommands,
+  ...utilityExtras,
+  ...cardCommands,
   ...modCommands,
   ...communityCommands,
   ...moderationCommands,

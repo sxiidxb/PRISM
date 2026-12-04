@@ -130,20 +130,7 @@ export async function openTicket(client, guild, member, config) {
   config.tickets.counter = number;
   client.store.touchGuild(guild.id);
 
-  const staffRoleId = ticketConfig.staffRoleId;
-  const embed = new EmbedBuilder()
-    .setColor(COLORS.prism)
-    .setTitle(`Ticket #${number}`)
-    .setDescription(
-      [
-        `Thanks for reaching out, <@${member.id}>.`,
-        staffRoleId ? `<@&${staffRoleId}> has been notified.` : 'A staff member will reply soon.',
-        '',
-        'Describe your issue in this channel. Press **Close ticket** when it is solved.',
-      ].join('\n'),
-    )
-    .setFooter({ text: 'One ticket per person at a time' })
-    .setTimestamp();
+  const introEmbeds = ticketIntroEmbeds(guild, { number }, config, member.user);
 
   const { ActionRowBuilder, ButtonBuilder, ButtonStyle } = await import('discord.js');
   const row = new ActionRowBuilder().addComponents(
@@ -159,7 +146,7 @@ export async function openTicket(client, guild, member, config) {
   );
 
   await channel
-    .send({ embeds: [embed], components: [row] })
+    .send({ embeds: introEmbeds, components: [row] })
     .catch((err) => logError('Ticket welcome message failed', err.message));
 
   return { ticket, channel, created: true };
@@ -306,15 +293,10 @@ export async function sendTicketPanel(client, guild, config, channel) {
 
   const { ActionRowBuilder, ButtonBuilder, ButtonStyle } = await import('discord.js');
 
-  const embed = new EmbedBuilder()
-    .setColor(COLORS.prism)
-    .setTitle('Need help?')
-    .setDescription(
-      [
-        'Press **Open a ticket** and PRISM will make a private channel for you and the staff team.',
-        'Only you and staff can see it, so it is safe to share details there.',
-      ].join('\n'),
-    );
+  // `panelEmbeds` is an owner setting: Discord allows 10, but a panel with 10
+  // embeds is a wall of text, so the dashboard caps it lower. The same setting is
+  // used here so preview and send agree.
+  const embeds = ticketPanelEmbeds(guild, config);
 
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
@@ -325,11 +307,82 @@ export async function sendTicketPanel(client, guild, config, channel) {
   );
 
   const sent = await channel
-    .send({ embeds: [embed], components: [row] })
+    .send({ embeds, components: [row] })
     .catch((err) => {
       logError('Ticket panel send failed', err.message);
       return null;
     });
 
-  return sent ? { messageId: sent.id } : { error: 'I could not post the panel in that channel.' };
+  return sent ? { messageId: sent.id, embeds: embeds.length } : { error: 'I could not post the panel in that channel.' };
+}
+
+/**
+ * The embeds for the ticket panel, honouring the owner's embed count.
+ *
+ * The first embed is the explanation and is always present. Extra slots are
+ * filled from `tickets.panelExtraEmbeds`, which the dashboard edits, so the
+ * setting is not a number that changes nothing.
+ */
+export function ticketPanelEmbeds(guild, config) {
+  const limit = Math.min(10, Math.max(1, Number(config.tickets?.panelEmbeds ?? 1)));
+  const base = new EmbedBuilder()
+    .setColor(COLORS.prism)
+    .setTitle('Need help?')
+    .setDescription(
+      [
+        'Press **Open a ticket** and PRISM will make a private channel for you and the staff team.',
+        'Only you and staff can see it, so it is safe to share details there.',
+      ].join('\n'),
+    );
+
+  const extras = (config.tickets?.panelExtraEmbeds ?? [])
+    .filter((entry) => entry && (entry.title || entry.description))
+    .slice(0, limit - 1)
+    .map((entry) => {
+      const embed = new EmbedBuilder();
+      if (entry.title) embed.setTitle(String(entry.title).slice(0, 256));
+      if (entry.description) embed.setDescription(String(entry.description).slice(0, 4096));
+      return embed;
+    });
+
+  return [base, ...extras].slice(0, limit);
+}
+
+/**
+ * The introduction posted inside a new ticket, honouring `introEmbeds`.
+ *
+ * This is separate from the panel because they are read at different moments:
+ * the panel is a shop window, the introduction is the first thing the member
+ * sees after asking for help.
+ */
+export function ticketIntroEmbeds(guild, ticket, config, member) {
+  const limit = Math.min(10, Math.max(1, Number(config.tickets?.introEmbeds ?? 1)));
+  const staffRoleId = config.tickets?.staffRoleId;
+
+  const base = new EmbedBuilder()
+    .setColor(COLORS.prism)
+    .setTitle(`Ticket #${ticket.number}`)
+    .setDescription(
+      config.tickets?.introMessage ||
+        [
+          `Thanks for reaching out, <@${member.id}>.`,
+          staffRoleId ? `<@&${staffRoleId}> has been notified.` : 'A staff member will reply soon.',
+          '',
+          'Describe your issue in this channel. Press **Close ticket** when it is solved.',
+        ].join('\n'),
+    )
+    .setFooter({ text: 'One ticket per person at a time' })
+    .setTimestamp();
+
+  const extras = (config.tickets?.introExtraEmbeds ?? [])
+    .filter((entry) => entry && (entry.title || entry.description))
+    .slice(0, limit - 1)
+    .map((entry) => {
+      const embed = new EmbedBuilder();
+      if (entry.title) embed.setTitle(String(entry.title).slice(0, 256));
+      if (entry.description) embed.setDescription(String(entry.description).slice(0, 4096));
+      return embed;
+    });
+
+  return [base, ...extras].slice(0, limit);
 }

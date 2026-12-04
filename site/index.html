@@ -99,8 +99,8 @@
       <div class="wrap">
         <h2>Everything in one bot.</h2>
         <p class="sub">
-          Six parts, and every switch inside them belongs to your server. Turn on one or turn on all
-          of them. Nothing changes for a server the owner has not activated.
+          Every part below is a switch that belongs to your server. Turn on one or turn on all of
+          them. Nothing changes for a server the owner has not activated.
         </p>
 
         <ul class="tiles">
@@ -127,7 +127,14 @@
           </li>
           <li class="tile">
             <h3>Community</h3>
-            <p>Polls, reminders, announcements, self-assign roles and activity levels.</p>
+            <p>Polls, reminders, announcements and self-assign role panels.</p>
+          </li>
+          <li class="tile">
+            <h3>Levels &amp; economy</h3>
+            <p>
+              XP for chatting, a weekly leaderboard with a public link, and points you spend in a
+              shop that grants roles.
+            </p>
           </li>
           <li class="tile">
             <h3>Tickets</h3>
@@ -145,6 +152,17 @@
               </p>
             </div>
             <a class="link" href="/dashboard.html">Set it up <span aria-hidden="true">›</span></a>
+          </li>
+          <li class="tile wide">
+            <div class="wide-copy">
+              <h3>Personalisation, and the rest of the small things</h3>
+              <p>
+                Four styled cards with a palette per module, live channel counters, temporary channels,
+                repeating messages, birthdays, achievements, invite tracking and a nickname for the bot
+                in your server. Each one is a switch on the dashboard, not a separate bot.
+              </p>
+            </div>
+            <a class="link" href="/dashboard.html">See the switches <span aria-hidden="true">›</span></a>
           </li>
         </ul>
 
@@ -187,11 +205,154 @@
             </p>
           </article>
           <article class="show-card">
-            <h3>Counting, suggestions, level roles</h3>
+            <h3>Counting and suggestions</h3>
             <p>
-              A counting channel that deletes the wrong number and keeps the record, a suggestion list
-              people vote on with a recorded decision, and roles earned by chatting.
+              A counting channel that deletes the wrong number and keeps the record, and a suggestion
+              list people vote on with a recorded decision.
             </p>
+          </article>
+        </div>
+
+        <h3 class="showcase-head">Styled cards, without an image editor</h3>
+        <p class="caption" style="margin-top:8px">
+          Pick a palette, rename the title, preview it, then save. A preview never changes anything
+          live: what you see is built by the same code that posts the real card.
+        </p>
+        <div class="showcase">
+          <article class="show-card">
+            <h3>A palette per section</h3>
+            <p>
+              Welcome, rules, schedule and announcements each keep their own theme, chosen from a
+              catalogue of curated palettes. A theme is an accent colour and a badge: Discord draws the
+              rest of the embed, so nothing here promises a picture it cannot make.
+            </p>
+          </article>
+          <article class="show-card">
+            <h3>Welcome and goodbye</h3>
+            <p>
+              A member joins and gets a card with their name, the server and the live member count,
+              plus up to five buttons to your rules, chat and support.
+            </p>
+          </article>
+          <article class="show-card">
+            <h3>Rules, formatted</h3>
+            <p>
+              Your confirmed rules become one numbered card, with an intro line and a footer. If you
+              have not confirmed any rules yet, PRISM falls back to a list you type yourself.
+            </p>
+          </article>
+          <article class="show-card">
+            <h3>Weekly schedule</h3>
+            <p>
+              One row per activity: day, time, what is happening and an optional tag. Empty rows are
+              dropped on save, so clearing a row is how you delete it.
+            </p>
+          </article>
+        </div>
+
+        <h3 class="showcase-head">Levels, a weekly race and a shop</h3>
+        <div class="showcase">
+          <article class="show-card">
+            <h3>XP you control</h3>
+            <p>
+              Set the XP range per message, how often it can be earned, and which roles and channels
+              earn none. Level-ups are announced where you choose, with a role ladder where only the
+              highest earned role is kept.
+            </p>
+          </article>
+          <article class="show-card">
+            <h3>A leaderboard that resets weekly</h3>
+            <p>
+              Total XP is never wiped. Weekly XP resets on a day and hour you set, in UTC, and the
+              countdown is shown on the board. The reset survives a restart because the boundary is
+              stored, not timed.
+            </p>
+          </article>
+          <article class="show-card">
+            <h3>A public leaderboard link</h3>
+            <p>
+              Claim a short address like <code>/lb/your-server</code>. Signed-out visitors see display
+              names, levels and XP, and nothing else. If your activation lapses, the link stops
+              resolving instead of going stale.
+            </p>
+          </article>
+          <article class="show-card">
+            <h3>The points shop</h3>
+            <p>
+              Members run <code>/shop</code> and pick from a menu. A purchase takes the points first,
+              grants the role, and refunds if Discord refuses it. You set the cost, optional stock and
+              a per-item cooldown, and every purchase can go to a log channel.
+            </p>
+          </article>
+          <article class="show-card">
+            <h3>Achievements and ranks</h3>
+            <p>
+              <code>/rank</code> shows your level, progress bar, points and the time to the weekly
+              reset. Achievements unlock as members chat and invite, each one announced once.
+            </p>
+          </article>
+        </div>
+
+        <h3 class="showcase-head">The utilities that save a moderation channel</h3>
+        <div class="showcase">
+          <article class="show-card">
+            <h3>Live channel counters</h3>
+            <p>
+              A voice channel whose name is rewritten to a live number: members, boosts, or a figure
+              you update by hand. Discord rate-limits renames, so a name is only rewritten when the
+              number actually changed.
+            </p>
+          </article>
+          <article class="show-card">
+            <h3>Temporary channels</h3>
+            <p>
+              <code>/temp-channel</code> makes a channel that deletes itself. The expiry is stored as a
+              task, so a restart still deletes it rather than leaving it behind.
+            </p>
+          </article>
+          <article class="show-card">
+            <h3>Timed messages</h3>
+            <p>
+              <code>/timed-message</code> posts the same message on a repeating schedule. The pending
+              list is on the dashboard, so you cancel one without hunting for the original command.
+            </p>
+          </article>
+          <article class="show-card">
+            <h3>Embeds and search</h3>
+            <p>
+              <code>/embed</code> builds a formatted message from a form, with Discord's real limits
+              enforced before it is sent. <code>/search</code> finds a member, channel, role or emoji
+              without opening a second app.
+            </p>
+          </article>
+          <article class="show-card">
+            <h3>Birthdays, invites, role panels</h3>
+            <p>
+              <code>/birthday</code> stores a date without asking for a year and posts once on the day.
+              Invite tracking compares invite uses against a snapshot, and role panels let members pick
+              their own roles.
+            </p>
+          </article>
+        </div>
+
+        <h3 class="showcase-head">Social alerts <span class="soon">coming soon</span></h3>
+        <div class="showcase">
+          <article class="show-card">
+            <h3>Follow an account, not a platform</h3>
+            <p>
+              RSS, podcasts, YouTube and Reddit need no approval. Twitch, Bluesky and Kick need app
+              credentials but no review. X, TikTok and Instagram each sit behind a paid tier or a
+              company review, so they are only delivered for a buyer who already has that access.
+            </p>
+          </article>
+          <article class="show-card">
+            <h3>Written down before it is promised</h3>
+            <p>
+              The plan covers what each platform actually allows, what already exists to build on, how
+              it would be phased, and what is explicitly not promised. Nothing in it is switched on in
+              the bot today.
+            </p>
+            <p><a class="link" href="social-alerts-plan.pdf">Read the plan (PDF) <span aria-hidden="true">›</span></a></p>
           </article>
         </div>
 

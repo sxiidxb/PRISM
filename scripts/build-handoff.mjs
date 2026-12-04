@@ -190,6 +190,18 @@ for (const file of files) {
   bytes += fs.statSync(target).size;
 }
 
+// The social-alerts plan. It is not part of the bot's runtime, but it is the
+// document that explains what is and is not being delivered, so a buyer should
+// get it with the source rather than have to ask for it. The builder writes it
+// into `dist/` and, when a site exists, into `site/`; here it is built fresh and
+// placed inside the handoff copy, because `dist/` itself is excluded.
+{
+  const { buildSocialPlanPdf } = await import('./build-social-plan.mjs');
+  const { pdf } = buildSocialPlanPdf();
+  fs.mkdirSync(path.join(STAGE, 'docs'), { recursive: true });
+  fs.writeFileSync(path.join(STAGE, 'docs', 'social-alerts-plan.pdf'), pdf);
+}
+
 // ---------------------------------------------------------------- handoff doc
 
 const generatedAt = new Date().toISOString().slice(0, 10);
@@ -237,6 +249,10 @@ Publish the slash commands once with \`npm run deploy-commands\`, or set
 | \`src/\` | The bot: commands, handlers, detection, storage, dashboard |
 | \`docs/\` | Setup, activation and database notes |
 | \`scripts/\` | Command deployment, the check suites, dev helpers |
+
+\`docs/social-alerts-plan.pdf\` describes the Social Alerts feature, which is
+**not built**. It is included so you can see what was planned, what each platform
+allows and what was explicitly out of scope, rather than being told a date.
 
 Start with **\`docs/partner-setup.md\`**: it covers the four values in \`.env\`, the
 Developer Portal settings, the invite permissions, activation, the join scan and

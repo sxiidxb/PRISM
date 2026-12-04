@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import express from 'express';
-import { ChannelType } from 'discord.js';
+import { ChannelType, PermissionFlagsBits } from 'discord.js';
 import { env } from '../config.js';
 import { ACTIONS } from '../store.js';
 import { canManage, exchangeCode, fetchGuilds, fetchUser, authorizeUrl } from './auth.js';
@@ -34,7 +34,11 @@ import { appealIsOpen, postAppealToModmail } from '../services/appeals.js';
 import { modmailStaffChannel } from '../services/modmail.js';
 import { resolveLogChannel } from '../moderation/enforce.js';
 import * as featureView from './renderFeatures.js';
+import * as communityView from './renderCommunity.js';
 import * as scannerModule from '../services/scanner.js';
+import { THEME_SECTIONS, THEMES, sanitizeThemeMap, themeByKey } from '../services/presets.js';
+import { COUNTER_TYPES, COUNTER_TYPE_IDS, counterName, counterValue, snapshotInvites } from '../services/utilities.js';
+import { nextWeeklyReset } from '../services/levels.js';
 
 const SESSION_MS = 7 * 86_400_000;
 const SESSION_REFRESH_MS = 86_400_000;
@@ -490,6 +494,66 @@ export function startDashboard(client) {
   app.get('/healthz', (_req, res) => res.json({ ok: true, guilds: client.guilds.cache.size }));
 
   /**
+   * The public leaderboard.
+   *
+   * Deliberately signed-out and unauthenticated: a vanity link is meant to be
+   * pasted anywhere. It only ever exposes a display name, a level and an XP number
+   * for servers that opted in, so there is nothing here that a member of that
+   * server could not read in the channel the bot already posts in.
+   */
+  app.get('/lb/:slug', async (req, res) => {
+    const slug = String(req.params.slug ?? '').toLowerCase();
+    if (!/^[a-z0-9-]{3,40}$/.test(slug)) {
+      return res.status(404).send(render(communityView.publicLeaderboardPage({ notFound: true }), req));
+    }
+
+    // A linear scan of the bot's own guild list: the number of servers is small for
+    // a self-hosted bot, and indexing by slug in the store would be a second place
+    // for the value to drift out of sync.
+    let match = null;
+    for (const guild of client.guilds.cache.values()) {
+      const config = client.store.getGuild(guild.id);
+      if (config.levels?.leaderboard?.vanitySlug === slug) {
+        match = { guild, config };
+        break;
+      }
+    }
+
+    if (!match || !licenseState(match.config).active) {
+      return res.status(404).send(render(communityView.publicLeaderboardPage({ notFound: true }), req));
+    }
+
+    const weekly = match.config.levels?.weekly?.enabled !== false;
+    const top = weekly
+      ? client.store.topWeeklyLevels(match.guild.id, 20)
+      : client.store.topLevels(match.guild.id, 20);
+
+    const rows = top.map((entry) => {
+      const member = match.guild.members.cache.get(entry.userId);
+      return {
+        name: member?.displayName ?? `Member ${String(entry.userId).slice(-4)}`,
+        level: entry.level ?? 0,
+        xp: entry.xp ?? 0,
+        weeklyXp: entry.weeklyXp ?? 0,
+      };
+    });
+
+    const { formatCountdown } = await import('../services/levels.js');
+    const resetAt = match.config.levels?.weekly?.nextResetAt;
+    const resetIn = weekly && resetAt ? formatCountdown(resetAt - Date.now()) : null;
+
+    res.send(render(
+      communityView.publicLeaderboardPage({
+        guildName: match.guild.name,
+        guildIcon: match.guild.iconURL?.({ size: 128 }) ?? null,
+        rows,
+        weekly,
+        resetIn,
+      }), req),
+    );
+  });
+
+  /**
    * Which of the signed-in person's servers the bot has just joined.
    *
    * The picker opens the invite in a new tab, so it cannot see that tab finish. It
@@ -812,6 +876,7 @@ export function startDashboard(client) {
     const pages = new Set([
       'activation', 'moderation', 'username', 'community', 'automations',
       'modmail', 'website', 'scheduled', 'scan', 'send', 'logs', 'cases', 'appeals', 'rules', 'builder',
+      'cards', 'levels', 'utilities', 'engagement',
     ]);
     if (!/^\d{17,20}$/.test(guildId) || !pages.has(page)) return res.redirect('/guilds');
     return res.redirect(`/g/${guildId}/${page}`);
@@ -2052,6 +2117,529 @@ export function startDashboard(client) {
     const key = removed ? 'ok' : 'err';
     const message = removed ? 'Case deleted.' : 'That case no longer exists.';
     res.redirect(`/g/${req.guild.id}/cases?${key}=${encodeURIComponent(message)}`);
+  });
+
+  // ------------------------------------------------- cards, levels, utilities
+  //
+  // The same handler feeds the page and the preview. A preview POST re-renders the
+  // page with one card built from the submitted form values and the saved config
+  // untouched, so pressing Preview cannot change anything: nothing is written
+  // until the Save button posts the same form without `preview`.
+
+  const textChannelsFor = (guild) => channelItems(guild);
+  const sectionLabel = (id) => THEME_SECTIONS.find((entry) => entry.id === id)?.label ?? id;
+
+  app.get('/g/:id/cards', requireSession, requireGuild, requireLicense, (req, res) => {
+    res.send(render(
+      communityView.cardsPage({
+        user: req.session,
+        guild: req.guild,
+        config: req.config,
+        flash: flashOf(req),
+      }), req),
+    );
+  });
+
+  /**
+   * A preview re-renders the page with one card built from merged values.
+   *
+   * `overlay` is a shallow copy of the config with the submitted fields on top.
+   * It is never stored: `req.config` is the real object and this copy is dropped
+   * when the response is sent.
+   */
+  const renderCardsWithPreview = (req, res, section, overlay) => {
+    const previews = communityView.buildPreviews({
+      guild: req.guild,
+      config: overlay,
+      member: req.guild.members.me ?? null,
+      section,
+    });
+
+    return res.send(render(
+      communityView.cardsPage({
+        user: req.session,
+        guild: req.guild,
+        config: req.config,
+        previews,
+        flash: null,
+      }), req),
+    );
+  };
+
+  app.post('/g/:id/cards/welcome', requireSession, requireGuild, requireLicense, (req, res) => {
+    const body = req.body;
+    const config = req.config;
+    const text = (key, max) => str(body, key).slice(0, max);
+
+    const links = [];
+    for (let index = 0; index < 5; index += 1) {
+      const label = text(`linkLabel${index}`, 60);
+      const url = text(`linkUrl${index}`, 300);
+      if (label && /^https?:\/\//i.test(url)) links.push({ label, url });
+    }
+
+    const next = {
+      enabled: bool(body, 'welcomeCardEnabled'),
+      title: text('title', 200) || config.cards.welcome.title,
+      body: text('body', 1500) || config.cards.welcome.body,
+      links,
+      showAvatar: bool(body, 'showAvatar'),
+      showMemberCount: bool(body, 'showMemberCount'),
+    };
+
+    if (str(body, 'preview')) {
+      return renderCardsWithPreview(req, res, 'welcome', {
+        ...config,
+        theme: { ...config.theme, welcome: str(body, 'theme') || config.theme.welcome },
+        cards: { ...config.cards, welcome: next },
+      });
+    }
+
+    config.theme.welcome = sanitizeThemeMap({ ...config.theme, welcome: str(body, 'theme') }, config.theme).welcome;
+    config.cards.welcome = next;
+    client.store.touchGuild(req.guild.id);
+    res.redirect(`/g/${req.guild.id}/cards?ok=${encodeURIComponent('Welcome card saved.')}`);
+  });
+
+  app.post('/g/:id/cards/rules', requireSession, requireGuild, requireLicense, (req, res) => {
+    const body = req.body;
+    const config = req.config;
+
+    const next = {
+      title: str(body, 'title').slice(0, 200) || config.cards.rules.title,
+      intro: str(body, 'intro').slice(0, 300),
+      footer: str(body, 'footer').slice(0, 300),
+      numbered: bool(body, 'numbered'),
+      lines: str(body, 'lines')
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .slice(0, 40),
+    };
+
+    if (str(body, 'preview')) {
+      return renderCardsWithPreview(req, res, 'rules', {
+        ...config,
+        theme: { ...config.theme, rules: str(body, 'theme') || config.theme.rules },
+        cards: { ...config.cards, rules: next },
+      });
+    }
+
+    config.theme.rules = sanitizeThemeMap({ ...config.theme, rules: str(body, 'theme') }, config.theme).rules;
+    config.cards.rules = next;
+    client.store.touchGuild(req.guild.id);
+    res.redirect(`/g/${req.guild.id}/cards?ok=${encodeURIComponent('Rules card saved.')}`);
+  });
+
+  app.post('/g/:id/cards/schedule', requireSession, requireGuild, requireLicense, (req, res) => {
+    const body = req.body;
+    const config = req.config;
+
+    const entries = [];
+    for (let index = 0; index < 12; index += 1) {
+      const day = str(body, `day${index}`).slice(0, 24);
+      const activity = str(body, `activity${index}`).slice(0, 120);
+      if (!day || !activity) continue;
+      entries.push({
+        day,
+        time: str(body, `time${index}`).slice(0, 24),
+        activity,
+        tag: str(body, `tag${index}`).slice(0, 24),
+      });
+    }
+
+    const next = {
+      title: str(body, 'title').slice(0, 200) || config.cards.schedule.title,
+      timezone: str(body, 'timezone').slice(0, 24) || 'UTC',
+      entries,
+    };
+
+    if (str(body, 'preview')) {
+      return renderCardsWithPreview(req, res, 'schedule', {
+        ...config,
+        theme: { ...config.theme, schedule: str(body, 'theme') || config.theme.schedule },
+        cards: { ...config.cards, schedule: next },
+      });
+    }
+
+    config.theme.schedule = sanitizeThemeMap({ ...config.theme, schedule: str(body, 'theme') }, config.theme).schedule;
+    config.cards.schedule = next;
+    client.store.touchGuild(req.guild.id);
+    res.redirect(`/g/${req.guild.id}/cards?ok=${encodeURIComponent('Schedule card saved.')}`);
+  });
+
+  app.post('/g/:id/cards/announce', requireSession, requireGuild, requireLicense, (req, res) => {
+    const body = req.body;
+    const config = req.config;
+    const pingRoleId = str(body, 'pingRoleId');
+
+    const next = {
+      title: str(body, 'title').slice(0, 200) || config.cards.announcements.title,
+      pingRoleId: req.guild.roles.cache.has(pingRoleId) ? pingRoleId : null,
+      channelId: config.cards.announcements.channelId,
+    };
+
+    if (str(body, 'preview')) {
+      return renderCardsWithPreview(req, res, 'announcements', {
+        ...config,
+        theme: { ...config.theme, announcements: str(body, 'theme') || config.theme.announcements },
+        cards: { ...config.cards, announcements: next },
+      });
+    }
+
+    config.theme.announcements = sanitizeThemeMap(
+      { ...config.theme, announcements: str(body, 'theme') },
+      config.theme,
+    ).announcements;
+    config.cards.announcements = next;
+    client.store.touchGuild(req.guild.id);
+    res.redirect(`/g/${req.guild.id}/cards?ok=${encodeURIComponent('Announcement settings saved.')}`);
+  });
+
+  app.post('/g/:id/cards/theme', requireSession, requireGuild, requireLicense, (req, res) => {
+    const section = str(req.body, 'section');
+    const key = str(req.body, 'theme');
+
+    if (!THEME_SECTIONS.some((entry) => entry.id === section)) {
+      return res.redirect(`/g/${req.guild.id}/cards?err=${encodeURIComponent('Unknown card section.')}`);
+    }
+    if (!THEMES.some((entry) => entry.key === key)) {
+      return res.redirect(`/g/${req.guild.id}/cards?err=${encodeURIComponent('Unknown theme.')}`);
+    }
+
+    if (str(req.body, 'preview')) {
+      return renderCardsWithPreview(req, res, `theme:${section}`, {
+        ...req.config,
+        theme: sanitizeThemeMap({ ...req.config.theme, [section]: key }, req.config.theme),
+      });
+    }
+
+    req.config.theme = sanitizeThemeMap({ ...req.config.theme, [section]: key }, req.config.theme);
+    client.store.touchGuild(req.guild.id);
+    res.redirect(
+      `/g/${req.guild.id}/cards?ok=${encodeURIComponent(`${sectionLabel(section)} now uses ${themeByKey(key).name}.`)}`,
+    );
+  });
+
+  app.post('/g/:id/cards/reset', requireSession, requireGuild, requireLicense, (req, res) => {
+    const weekly = req.config.levels.weekly;
+    weekly.enabled = bool(req.body, 'weeklyEnabled');
+    weekly.resetWeekday = num(req.body, 'resetWeekday', 0, 6, weekly.resetWeekday ?? 1);
+    weekly.resetHour = num(req.body, 'resetHour', 0, 23, weekly.resetHour ?? 0);
+    // Recompute the stored boundary from the new rule, so the countdown the
+    // leaderboard shows matches the setting immediately rather than after the
+    // next tick.
+    weekly.nextResetAt = nextWeeklyReset(weekly);
+    client.store.touchGuild(req.guild.id);
+    res.redirect(`/g/${req.guild.id}/cards?ok=${encodeURIComponent('Weekly reset schedule saved.')}`);
+  });
+
+  app.get('/g/:id/levels', requireSession, requireGuild, requireLicense, (req, res) => {
+    const top = client.store.topLevels(req.guild.id, 15);
+    res.send(render(
+      communityView.levelsPage({
+        user: req.session,
+        guild: req.guild,
+        config: req.config,
+        roles: roleItems(req.guild),
+        channels: textChannelsFor(req.guild),
+        leaderboard: top.map((entry, index) => ({ ...entry, rank: index + 1 })),
+        purchases: client.store.listPurchases(req.guild.id, { limit: 15 }),
+        flash: flashOf(req),
+      }), req),
+    );
+  });
+
+  app.post('/g/:id/levels/save', requireSession, requireGuild, requireLicense, (req, res) => {
+    const body = req.body;
+    const config = req.config;
+    const levels = config.levels;
+
+    levels.enabled = bool(body, 'levelsEnabled');
+    levels.announce = bool(body, 'announce');
+    levels.announceChannelId = req.guild.channels.cache.has(str(body, 'announceChannelId'))
+      ? str(body, 'announceChannelId')
+      : null;
+
+    const min = num(body, 'xpMin', 1, 500, levels.xp.min);
+    const max = num(body, 'xpMax', 1, 500, levels.xp.max);
+    // A range submitted upside-down is swapped rather than rejected: the intent is
+    // obvious and refusing it hides the other eight fields behind an error.
+    levels.xp = {
+      min: Math.min(min, max),
+      max: Math.max(min, max),
+      cooldownSeconds: num(body, 'xpCooldown', 0, 86_400, levels.xp.cooldownSeconds),
+    };
+    levels.points = {
+      perMessage: num(body, 'pointsPerMessage', 0, 100, levels.points.perMessage),
+      cooldownSeconds: num(body, 'pointsCooldown', 0, 86_400, levels.points.cooldownSeconds),
+    };
+
+    levels.excludedRoleIds = arr(body.excludedRoleIds).filter((id) => req.guild.roles.cache.has(id));
+    levels.excludedChannelIds = arr(body.excludedChannelIds).filter((id) => req.guild.channels.cache.has(id));
+
+    levels.weekly.enabled = bool(body, 'weeklyEnabled');
+    levels.weekly.announceChannelId = req.guild.channels.cache.has(str(body, 'weeklyChannelId'))
+      ? str(body, 'weeklyChannelId')
+      : null;
+
+    const slug = str(body, 'vanitySlug')
+      .toLowerCase()
+      .replace(/[^a-z0-9-]/g, '-')
+      .replace(/-+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 40);
+    levels.leaderboard.vanitySlug = slug.length >= 3 ? slug : null;
+
+    const label = str(body, 'joinButtonLabel').slice(0, 60);
+    const url = str(body, 'joinButtonUrl');
+    levels.leaderboard.joinButtonLabel = label || null;
+    levels.leaderboard.joinButtonUrl = /^https?:\/\//i.test(url) ? url.slice(0, 300) : null;
+
+    client.store.touchGuild(req.guild.id);
+    res.redirect(`/g/${req.guild.id}/levels?ok=${encodeURIComponent('Levelling settings saved.')}`);
+  });
+
+  app.post('/g/:id/levels/ladder', requireSession, requireGuild, requireLicense, (req, res) => {
+    const ladder = [];
+    const seen = new Set();
+    for (let index = 0; index < 12; index += 1) {
+      const level = num(req.body, `ladderLevel${index}`, 0, 500, 0);
+      const roleId = str(req.body, `ladderRole${index}`);
+      if (!level || !roleId) continue;
+      if (!req.guild.roles.cache.has(roleId)) continue;
+      if (seen.has(level)) continue;
+      seen.add(level);
+      ladder.push({ level, roleId });
+    }
+
+    ladder.sort((a, b) => a.level - b.level);
+    req.config.levels.roles = ladder;
+    client.store.touchGuild(req.guild.id);
+    res.redirect(`/g/${req.guild.id}/levels?ok=${encodeURIComponent('Level ladder saved.')}`);
+  });
+
+  app.post('/g/:id/shop/save', requireSession, requireGuild, requireLicense, (req, res) => {
+    const body = req.body;
+    const config = req.config;
+
+    config.shop.enabled = bool(body, 'shopEnabled');
+    config.shop.logChannelId = req.guild.channels.cache.has(str(body, 'shopLogChannelId'))
+      ? str(body, 'shopLogChannelId')
+      : null;
+
+    const rows = [];
+    for (let index = 0; index < 32; index += 1) {
+      const name = str(body, `itemName${index}`).slice(0, 80);
+      if (!name) continue;
+      rows.push({
+        id: str(body, `itemId${index}`) || undefined,
+        name,
+        description: str(body, `itemDescription${index}`).slice(0, 200),
+        cost: num(body, `itemCost${index}`, 0, 1_000_000, 0),
+        roleId: str(body, `itemRole${index}`),
+        stock: str(body, `itemStock${index}`) === '' ? null : num(body, `itemStock${index}`, 0, 100_000, 0),
+        cooldownSeconds: num(body, `itemCooldown${index}`, 0, 31_536_000, 0),
+        enabled: bool(body, `itemEnabled${index}`),
+      });
+    }
+
+    client.store.saveShopItems(req.guild.id, rows);
+    res.redirect(`/g/${req.guild.id}/levels?ok=${encodeURIComponent('Shop saved.')}`);
+  });
+
+  app.get('/g/:id/utilities', requireSession, requireGuild, requireLicense, (req, res) => {
+    const tasks = client.store.data.tasks.filter(
+      (task) => task.guildId === req.guild.id && task.kind === 'timedMessage' && task.status === 'pending',
+    );
+
+    res.send(render(
+      communityView.utilitiesPage({
+        user: req.session,
+        guild: req.guild,
+        config: req.config,
+        channels: textChannelsFor(req.guild),
+        categories: categoryItems(req.guild),
+        counters: req.config.counters?.channels ?? [],
+        tasks,
+        flash: flashOf(req),
+      }), req),
+    );
+  });
+
+  app.post('/g/:id/utilities/counters', requireSession, requireGuild, requireLicense, async (req, res) => {
+    const config = req.config;
+    const type = str(req.body, 'counterType');
+    const template = str(req.body, 'counterTemplate').slice(0, 100) || '{label}: {n}';
+
+    config.counters.enabled = true;
+    config.counters.channels = config.counters.channels ?? [];
+
+    if (!COUNTER_TYPE_IDS.includes(type)) {
+      return res.redirect(`/g/${req.guild.id}/utilities?err=${encodeURIComponent('Pick what the counter should count.')}`);
+    }
+
+    if (!config.counters.channels.some((entry) => entry.type === type && entry.label === COUNTER_TYPES.find((t) => t.id === type)?.label)) {
+      const me = req.guild.members.me;
+      if (!me?.permissions?.has(PermissionFlagsBits.ManageChannels)) {
+        return res.redirect(
+          `/g/${req.guild.id}/utilities?err=${encodeURIComponent('I need Manage Channels to create a counter channel.')}`,
+        );
+      }
+
+      const counter = {
+        id: `counter-${(client.store.data.meta.counterId = (client.store.data.meta.counterId ?? 0) + 1)}`,
+        type,
+        label: COUNTER_TYPES.find((entry) => entry.id === type)?.label ?? type,
+        template,
+        value: num(req.body, 'counterValue', 0, 100_000_000, 0),
+        channelId: null,
+      };
+
+      const wanted = counterName(counter, counterValue(req.guild, counter));
+      const channel = await req.guild.channels
+        .create({ name: wanted.slice(0, 100), type: ChannelType.GuildVoice, reason: 'PRISM channel counter' })
+        .catch(() => null);
+
+      if (!channel) {
+        return res.redirect(
+          `/g/${req.guild.id}/utilities?err=${encodeURIComponent('Discord refused to create the counter channel.')}`,
+        );
+      }
+
+      counter.channelId = channel.id;
+      config.counters.channels.push(counter);
+    }
+
+    client.store.touchGuild(req.guild.id);
+    res.redirect(`/g/${req.guild.id}/utilities?ok=${encodeURIComponent('Counter added.')}`);
+  });
+
+  app.post('/g/:id/utilities/counter/:counterId/delete', requireSession, requireGuild, requireLicense, async (req, res) => {
+    const config = req.config;
+    const counterId = req.params.counterId;
+    const counter = (config.counters?.channels ?? []).find((entry) => entry.id === counterId);
+
+    if (!counter) {
+      return res.redirect(`/g/${req.guild.id}/utilities?err=${encodeURIComponent('That counter no longer exists.')}`);
+    }
+
+    // Remove the setting first: a channel delete that fails must not leave a
+    // counter the page still lists and the scheduler keeps renaming.
+    config.counters.channels = config.counters.channels.filter((entry) => entry.id !== counterId);
+    client.store.touchGuild(req.guild.id);
+
+    if (counter.channelId) {
+      const channel = req.guild.channels.cache.get(counter.channelId);
+      await channel?.delete('PRISM counter removed').catch(() => {});
+    }
+
+    res.redirect(`/g/${req.guild.id}/utilities?ok=${encodeURIComponent('Counter removed.')}`);
+  });
+
+  app.post('/g/:id/utilities/temp', requireSession, requireGuild, requireLicense, (req, res) => {
+    const config = req.config;
+    config.tempChannels.enabled = bool(req.body, 'tempEnabled');
+    config.tempChannels.defaultMinutes = num(req.body, 'tempMinutes', 1, 10_080, 60);
+    config.tempChannels.categoryId =
+      req.guild.channels.cache.get(str(req.body, 'tempCategoryId'))?.type === ChannelType.GuildCategory
+        ? str(req.body, 'tempCategoryId')
+        : null;
+    client.store.touchGuild(req.guild.id);
+    res.redirect(`/g/${req.guild.id}/utilities?ok=${encodeURIComponent('Temporary channel settings saved.')}`);
+  });
+
+  app.post('/g/:id/utilities/personalizer', requireSession, requireGuild, requireLicense, async (req, res) => {
+    const config = req.config;
+    const wanted = bool(req.body, 'personalizerEnabled');
+    const nickname = str(req.body, 'nickname').slice(0, 32);
+
+    config.personalizer.enabled = wanted;
+    config.personalizer.nickname = nickname || null;
+    client.store.touchGuild(req.guild.id);
+
+    // Applying the nickname is the part that is visible. A failure is reported
+    // rather than swallowed, because "saved" with no visible change is the
+    // confusing outcome.
+    const me = req.guild.members.me;
+    if (me) {
+      const applied = await me
+        .setNickname(wanted && nickname ? nickname : null, 'PRISM personaliser')
+        .then(() => true)
+        .catch(() => false);
+      if (!applied) {
+        return res.redirect(
+          `/g/${req.guild.id}/utilities?err=${encodeURIComponent('Saved, but Discord refused the nickname. Check that my role is above the members I am renaming.')}`,
+        );
+      }
+    }
+
+    res.redirect(`/g/${req.guild.id}/utilities?ok=${encodeURIComponent('Nickname saved.')}`);
+  });
+
+  app.get('/g/:id/engagement', requireSession, requireGuild, requireLicense, (req, res) => {
+    res.send(render(
+      communityView.engagementPage({
+        user: req.session,
+        guild: req.guild,
+        config: req.config,
+        channels: textChannelsFor(req.guild),
+        roles: roleItems(req.guild),
+        panels: client.store.listReactionPanels(req.guild.id),
+        topInviters: client.store.topInviters(req.guild.id, 10),
+        flash: flashOf(req),
+      }), req),
+    );
+  });
+
+  app.post('/g/:id/engagement/birthdays', requireSession, requireGuild, requireLicense, (req, res) => {
+    const config = req.config;
+    config.birthdays.enabled = bool(req.body, 'birthdaysEnabled');
+    config.birthdays.channelId = req.guild.channels.cache.has(str(req.body, 'birthdayChannelId'))
+      ? str(req.body, 'birthdayChannelId')
+      : null;
+    config.birthdays.message = str(req.body, 'birthdayMessage').slice(0, 300) || config.birthdays.message;
+    client.store.touchGuild(req.guild.id);
+    res.redirect(`/g/${req.guild.id}/engagement?ok=${encodeURIComponent('Birthday settings saved.')}`);
+  });
+
+  app.post('/g/:id/engagement/achievements', requireSession, requireGuild, requireLicense, (req, res) => {
+    const config = req.config;
+    config.achievements.enabled = bool(req.body, 'achievementsEnabled');
+    config.achievements.announce = bool(req.body, 'achievementsAnnounce');
+    config.achievements.channelId = req.guild.channels.cache.has(str(req.body, 'achievementChannelId'))
+      ? str(req.body, 'achievementChannelId')
+      : null;
+    client.store.touchGuild(req.guild.id);
+    res.redirect(`/g/${req.guild.id}/engagement?ok=${encodeURIComponent('Achievement settings saved.')}`);
+  });
+
+  app.post('/g/:id/engagement/invites', requireSession, requireGuild, requireLicense, async (req, res) => {
+    const config = req.config;
+    config.inviteTracker.enabled = bool(req.body, 'inviteTrackerEnabled');
+    config.inviteTracker.logChannelId = req.guild.channels.cache.has(str(req.body, 'inviteLogChannelId'))
+      ? str(req.body, 'inviteLogChannelId')
+      : null;
+    client.store.touchGuild(req.guild.id);
+
+    // Turning tracking on needs a baseline, or the first join looks like every
+    // invite was used at once.
+    if (config.inviteTracker.enabled) {
+      if (!client.inviteSnapshots) client.inviteSnapshots = new Map();
+      const snapshot = await snapshotInvites(req.guild).catch(() => null);
+      if (snapshot) client.inviteSnapshots.set(req.guild.id, snapshot);
+    }
+
+    res.redirect(`/g/${req.guild.id}/engagement?ok=${encodeURIComponent('Invite settings saved.')}`);
+  });
+
+  app.post('/g/:id/engagement/panel/:panelId/delete', requireSession, requireGuild, requireLicense, (req, res) => {
+    const removed = client.store.removeReactionPanel(req.guild.id, req.params.panelId);
+    const key = removed ? 'ok' : 'err';
+    const message = removed
+      ? 'Role panel removed. The posted message stays, but its menu no longer changes anything.'
+      : 'That panel no longer exists.';
+    res.redirect(`/g/${req.guild.id}/engagement?${key}=${encodeURIComponent(message)}`);
   });
 
   // ---------------------------------------------------------------- owner admin

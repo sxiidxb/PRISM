@@ -45,8 +45,21 @@ export const COMMAND_META = {
   remind: { category: 'community', note: 'Set a reminder' },
   'ticket-setup': { category: 'support', note: 'Post the ticket panel' },
   rolepanel: { category: 'community', note: 'Post a self-assign role panel' },
-  rank: { category: 'community', note: 'Your XP and level' },
-  leaderboard: { category: 'community', note: 'Top members by XP' },
+  rank: { category: 'community', note: 'Your XP, level, points and weekly reset' },
+  leaderboard: { category: 'community', note: 'Top members by total or weekly XP' },
+
+  // Personalisation: the stamped cards and the palette behind them.
+  theme: { category: 'community', note: 'See or restyle the card colours' },
+  'welcome-card': { category: 'community', note: 'Post the styled welcome card' },
+  'rules-card': { category: 'community', note: 'Post the formatted rules card' },
+  'schedule-card': { category: 'community', note: 'Post the weekly schedule card' },
+  'announce-card': { category: 'community', note: 'Post a themed announcement' },
+
+  // Economy: what members spend the points on.
+  shop: { category: 'community', note: 'Spend your points in the server shop' },
+  achievements: { category: 'community', note: 'Which achievements you have unlocked' },
+  invites: { category: 'community', note: 'How many members someone has invited' },
+  birthday: { category: 'community', note: 'Set your birthday' },
 
   // Scheduled posts keep their own group: `/schedule` without `/schedule-list`
   // and `/schedule-cancel` is a one-way door, and those are the commands people
@@ -74,6 +87,13 @@ export const COMMAND_META = {
   'mm-snippet': { category: 'support', note: 'Reply with a saved snippet' },
   'mm-snippet-add': { category: 'support', note: 'Save a ModMail snippet' },
   'mm-close': { category: 'support', note: 'Close a ModMail thread' },
+
+  // Utilities: lookups and things that create or change a channel.
+  embed: { category: 'utility', note: 'Post a formatted embed from a form' },
+  search: { category: 'utility', note: 'Find a member, channel, role or emoji' },
+  'temp-channel': { category: 'utility', note: 'Create a channel that deletes itself' },
+  'timed-message': { category: 'utility', note: 'Post the same message on a timer' },
+  'leaderboard-link': { category: 'utility', note: 'Get a shareable leaderboard link' },
 };
 
 export function metaFor(name) {

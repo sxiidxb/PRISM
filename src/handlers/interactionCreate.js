@@ -59,6 +59,11 @@ export async function onInteractionCreate(client, interaction) {
       await handleSayModal(interaction, client);
       return;
     }
+    if (interaction.customId.startsWith('prism:embed:modal:')) {
+      const { handleEmbedModal } = await import('../commands/utilities.js');
+      await handleEmbedModal(interaction, client);
+      return;
+    }
     if (interaction.customId.startsWith('prism:build:modal')) {
       const { handleBuildModal } = await import('../commands/build.js');
       await handleBuildModal(interaction, client);
@@ -112,6 +117,14 @@ export async function onInteractionCreate(client, interaction) {
     }
 
     if (await handleCoreComponent(interaction, client)) return;
+
+    // Themes and the shop are their own controllers so their custom-id namespaces
+    // stay together.
+    if (interaction.customId.startsWith('prism:theme:') || interaction.customId.startsWith('prism:shop:')) {
+      const { handleCardComponent } = await import('../commands/cards.js');
+      if (await handleCardComponent(interaction, client)) return;
+    }
+
     if (await handleModmailComponent(interaction, client)) return;
 
     const { handleComponent } = await import('./components.js');

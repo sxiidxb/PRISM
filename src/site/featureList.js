@@ -25,8 +25,8 @@ const COMMAND_BLURBS = {
   moderation: 'Warn, timeout, kick and ban with a case number on every action, plus the record of who did what.',
   modtools: 'Bulk message cleanup, slowmode and the smaller housekeeping jobs.',
   community: 'Polls, announcements and the things that make a server feel alive.',
-  engagement: 'XP, ranks and the leaderboard.',
-  utility: 'The small lookups: user info, server info, avatars and latency.',
+  engagement: 'XP, ranks, points, the weekly race and the points shop.',
+  utility: 'The small lookups, plus the tools that make a channel or an embed.',
   schedule: 'Post something at a later time, once or daily, and cancel it again.',
   giveaway: 'Timed giveaways with a spinner wheel the host controls.',
   modmail: 'A shared inbox: members DM the bot, staff answer from a private channel.',
@@ -36,6 +36,10 @@ const COMMAND_BLURBS = {
   case: 'Look up a case by number.',
   build: 'Describe a server and get roles, channels, rules and tickets built for you.',
   scan: 'Read an existing server and suggest what to switch on, without changing anything.',
+  personalisation: 'Themed cards for welcome, rules, schedule and announcements, with a palette per module you preview before it goes live.',
+  economy: 'Points from chatting, a shop that grants roles, achievements and the weekly leaderboard reset.',
+  utilities: 'Channel counters, temporary channels, timed messages and a bot nickname for this server.',
+  social: 'Following accounts on other platforms. Planned only: see the Social Alerts plan, and nothing here is switched on yet.',
 };
 
 /**

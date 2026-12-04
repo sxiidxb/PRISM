@@ -7,7 +7,18 @@
 <meta name="robots" content="noindex">
 <link rel="icon" href="favicon.ico">
 <link rel="stylesheet" href="styles.css">
-<style>.muted{color:var(--ink-3);font-size:14px;max-width:58ch;margin:22px auto 0}.muted code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.95em;background:rgba(127,127,127,.12);padding:1px 5px;border-radius:4px}.wrap.close h1{font-size:clamp(26px,3vw,34px)}</style>
+<style>
+  .muted{color:var(--ink-3);font-size:14px;max-width:62ch;margin:22px auto 0}
+  .muted code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.95em;background:rgba(127,127,127,.12);padding:1px 5px;border-radius:4px}
+  .wrap.close h1{font-size:clamp(26px,3vw,34px)}
+  .steps{max-width:62ch;margin:30px auto 0;text-align:left;padding:0;list-style:none;counter-reset:s}
+  .steps li{counter-increment:s;position:relative;padding:0 0 20px 46px;color:var(--ink-2)}
+  .steps li::before{content:counter(s);position:absolute;left:0;top:-2px;width:28px;height:28px;border-radius:50%;
+    display:grid;place-items:center;font-size:13px;font-weight:600;color:var(--ink);background:rgba(127,127,127,.14)}
+  .steps strong{color:var(--ink);display:block;margin-bottom:3px}
+  .note{max-width:62ch;margin:26px auto 0;padding:16px 18px;text-align:left;border-radius:14px;
+    background:rgba(127,127,127,.08);border:1px solid rgba(127,127,127,.16);font-size:14px;color:var(--ink-2)}
+</style>
 </head>
 <body>
 
@@ -26,21 +37,42 @@
 <main id="main">
   <section class="section">
     <div class="wrap close">
-      <h1>The dashboard is on its way.</h1>
+      <h1>The dashboard runs with the bot.</h1>
       <p class="sub">
-        This address is not serving the PRISM dashboard yet. The person who runs the bot is
-        moving the site over. Nothing is broken and nothing you set up has been lost.
+        PRISM's dashboard is served by the bot process itself, not by this static site. If you
+        can read this, this address is still pointing at the website rather than at a running
+        bot, so there is no dashboard to open here yet.
       </p>
+
+      <ol class="steps">
+        <li>
+          <strong>Add PRISM to your server</strong>
+          The button below opens Discord's normal install screen. You need Manage Server in the
+          server you are adding it to.
+        </li>
+        <li>
+          <strong>Open the dashboard where the bot runs</strong>
+          Self-hosting? It is <code>http://127.0.0.1:3000/dashboard.html</code> on the machine
+          running the bot. On a host it is <code>https://your-address/dashboard.html</code>, set
+          by <code>DASHBOARD_BASE_URL</code>.
+        </li>
+        <li>
+          <strong>Ask for activation without any of this</strong>
+          You do not need the dashboard to be switched on. Run <code>/prism</code> in your server
+          and press <strong>Request activation</strong>. Everything works once it is approved.
+        </li>
+      </ol>
 
       <div class="cta">
         <a class="btn" href="https://discord.com/api/oauth2/authorize?client_id=1577699284395229266&amp;permissions=1426899594486&amp;scope=bot%20applications.commands" target="_blank" rel="noopener noreferrer">Add PRISM to Discord</a>
         <a class="link" href="https://discord.gg/wRyCRF75At" target="_blank" rel="noopener noreferrer">Ask in the support server</a>
       </div>
 
-      <p class="muted">
-        Once it is in your server you can still ask for activation from Discord itself: run
-        <code>/prism</code> and press <strong>Request activation</strong>. That does not need
-        this page at all.
+      <p class="note">
+        If you are the person running this site: <code>prismbot.cc.cd</code> currently resolves to
+        GitHub Pages, which can only serve files. Point the domain at the host running the bot, or
+        open the dashboard on the bot's own address. Nothing in your server was changed by this
+        page.
       </p>
     </div>
   </section>
@@ -54,7 +86,7 @@
       <a href="terms.html">Terms</a>
       <a href="privacy.html">Privacy</a>
     </nav>
-    <p class="copy">© 2026 PRISM</p>
+    <p class="copy">&copy; 2026 PRISM</p>
   </div>
 </footer>
 

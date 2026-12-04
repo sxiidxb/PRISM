@@ -1,7 +1,6 @@
 import { isExempt, enforce } from '../moderation/handleMessage.js';
 import { scanMessage } from '../detection/scan.js';
 import { maybeAutoRespond } from '../services/autorespond.js';
-import { grantXp } from '../services/levels.js';
 import { licenseState } from '../licensing.js';
 import { relayStaffMessage, relayUserMessage } from '../services/modmail.js';
 import {
@@ -26,6 +25,13 @@ export async function onMessageCreate(client, message) {
   if (client.store.findModmailByChannel(message.channelId)) {
     await relayStaffMessage(client, message).catch(() => {});
     return;
+  }
+
+  // A ticket channel is buffered as it is written, because `ChannelDelete` fires
+  // after the channel is gone and the messages cannot be read back at that point.
+  if (client.store.findTicketByChannel(message.channelId)) {
+    const { bufferTicketMessage } = await import('../services/ticketBuffer.js');
+    bufferTicketMessage(client, message);
   }
 
   if (!message.content && message.attachments.size === 0) return;
@@ -77,27 +83,59 @@ export async function onMessageCreate(client, message) {
   }
 
   if (config.modules.pulse && !message.author.bot) {
-    const result = grantXp(client.store, message.guildId, message.author.id);
-    if (result.leveledUp) {
-      message.channel
-        .send({ content: `🎉 <@${message.author.id}> reached level **${result.level}**!`, allowedMentions: { users: [message.author.id] } })
-        .catch(() => {});
+    const { isXpExcluded, grantXp, applyLevelRoles } = await import('../services/levels.js');
+    const exclusion = isXpExcluded(config, { member: message.member, channelId: message.channelId });
 
-      // The role ladder is the part people actually care about: a level that
-      // grants nothing is a number. A failure here must not swallow the
-      // announcement above, so it is reported separately and quietly.
-      if (config.levels?.enabled !== false && config.levels?.roles?.length) {
-        const member =
-          message.member ?? (await message.guild.members.fetch(message.author.id).catch(() => null));
-        if (member) {
-          const { applyLevelRoles } = await import('../services/levels.js');
-          const applied = await applyLevelRoles(member, config, result.level).catch(() => null);
-          if (applied?.errors?.length) {
-            const { error: logError } = await import('../util/log.js');
-            logError(
-              `Level roles failed in ${message.guildId} for ${message.author.id}`,
-              applied.errors.map((entry) => entry.message).join('; '),
-            );
+    if (!exclusion.excluded) {
+      const result = grantXp(client.store, message.guildId, message.author.id);
+      if (result.awarded > 0) {
+        // Achievements are checked after XP because several of them are level
+        // based, so the level that unlocks one has just been written.
+        const { checkAchievements } = await import('../services/utilities.js');
+        const unlocked = checkAchievements(client, message.guildId, message.author.id);
+        if (unlocked.length && config.achievements?.announce !== false) {
+          const targetChannel = config.achievements?.channelId
+            ? message.guild.channels.cache.get(config.achievements.channelId)
+            : message.channel;
+          if (targetChannel?.isTextBased?.()) {
+            targetChannel
+              .send({
+                content: `🏅 <@${message.author.id}> unlocked **${unlocked.map((entry) => entry.label).join('**, **')}**.`,
+                allowedMentions: { users: [message.author.id] },
+              })
+              .catch(() => {});
+          }
+        }
+      }
+
+      if (result.leveledUp) {
+        const { buildLevelUpCard } = await import('../services/cards.js');
+        const levelChannel = config.levels?.announceChannelId
+          ? message.guild.channels.cache.get(config.levels.announceChannelId)
+          : message.channel;
+        const target = levelChannel?.isTextBased?.() ? levelChannel : message.channel;
+
+        if (config.levels?.announce !== false) {
+          target
+            .send(buildLevelUpCard({ guild: message.guild, member: message.member ?? message.author, level: result.level, config }))
+            .catch(() => {});
+        }
+
+        // The role ladder is the part people actually care about: a level that
+        // grants nothing is a number. A failure here must not swallow the
+        // announcement above, so it is reported separately and quietly.
+        if (config.levels?.enabled !== false && config.levels?.roles?.length) {
+          const member =
+            message.member ?? (await message.guild.members.fetch(message.author.id).catch(() => null));
+          if (member) {
+            const applied = await applyLevelRoles(member, config, result.level).catch(() => null);
+            if (applied?.errors?.length) {
+              const { error: logError } = await import('../util/log.js');
+              logError(
+                `Level roles failed in ${message.guildId} for ${message.author.id}`,
+                applied.errors.map((entry) => entry.message).join('; '),
+              );
+            }
           }
         }
       }

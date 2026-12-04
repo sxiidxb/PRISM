@@ -1,0 +1,365 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [6 0 R 8 0 R 10 0 R 12 0 R 14 0 R 16 0 R 18 0 R 20 0 R 22 0 R] /Count 9 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Length 380 >>
+stream
+BT /F2 30 Tf 56.00 641.89 Td (Social Alerts) Tj ET
+BT /F1 14 Tf 56.00 607.89 Td (A plan for following accounts on ten platforms) Tj ET
+0.35 g
+BT /F1 11 Tf 56.00 585.89 Td (PRISM - status: COMING SOON) Tj ET
+0 g
+BT /F1 10 Tf 56.00 545.89 Td (This document describes work that has not been built.) Tj ET
+BT /F1 10 Tf 56.00 531.89 Td (It is written to be judged, not to sell.) Tj ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 5 0 R >>
+endobj
+7 0 obj
+<< /Length 1340 >>
+stream
+BT /F2 17 Tf 56.00 779.89 Td (What this document is) Tj ET
+0.75 g
+0.75 w 56 769.89 m 539.28 769.89 l S
+0 g
+BT /F1 10.5 Tf 56.00 745.89 Td (Social Alerts would let a server follow an account or feed on another platform and have new) Tj ET
+BT /F1 10.5 Tf 56.00 730.39 Td (posts announced in a Discord channel, styled with the same themes as the rest of PRISM. This) Tj ET
+BT /F1 10.5 Tf 56.00 714.89 Td (is a plan, not a delivered feature. It is written down so the work, the cost and the parts) Tj ET
+BT /F1 10.5 Tf 56.00 699.39 Td (that depend on other companies can be judged before anyone is promised a date.) Tj ET
+0.94 g
+56 668.91 483.28 24 re f
+0 g
+BT /F2 10 Tf 66.00 677.91 Td (Status: COMING SOON. Nothing in this document is switched on in the bot today.) Tj ET
+BT /F1 10.5 Tf 56.00 642.91 Td (The honest summary is that the plumbing is the easy half. PRISM already has a poller, a) Tj ET
+BT /F1 10.5 Tf 56.00 627.41 Td (scheduler that survives restarts, deduplication against stored ids, themed embeds and) Tj ET
+BT /F1 10.5 Tf 56.00 611.91 Td (per-channel routing, all of which a feed needs. The hard half is that every platform has its) Tj ET
+BT /F1 10.5 Tf 56.00 596.41 Td (own access rules, and three of the ten need approval from that company before a single) Tj ET
+BT /F1 10.5 Tf 56.00 580.91 Td (request can be made.) Tj ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 7 0 R >>
+endobj
+9 0 obj
+<< /Length 4367 >>
+stream
+BT /F2 17 Tf 56.00 779.89 Td (The ten platforms, honestly) Tj ET
+0.75 g
+0.75 w 56 769.89 m 539.28 769.89 l S
+0 g
+BT /F1 10.5 Tf 56.00 745.89 Td (Each entry says what would be tracked, what the platform actually allows, and what stands) Tj ET
+BT /F1 10.5 Tf 56.00 730.39 Td (between this and working. Difficulty is about access and maintenance, not about how hard the) Tj ET
+BT /F1 10.5 Tf 56.00 714.89 Td (code is.) Tj ET
+0.9 g
+0.5 w 56 681.41 483.28 19.00 re f
+0 g
+BT /F2 9 Tf 60.00 692.41 Td (Platform) Tj ET
+BT /F2 9 Tf 137.32 692.41 Td (What is tracked) Tj ET
+BT /F2 9 Tf 272.64 692.41 Td (Access reality) Tj ET
+BT /F2 9 Tf 490.12 692.41 Td (Difficulty) Tj ET
+0.8 g
+0.4 w 56 673.41 m 539.28 673.41 l S
+0 g
+BT /F1 9 Tf 60.00 667.41 Td (RSS / Atom) Tj ET
+BT /F1 9 Tf 137.32 667.41 Td (Any feed URL) Tj ET
+BT /F1 9 Tf 272.64 667.41 Td (No key. Just fetch and parse.) Tj ET
+BT /F1 9 Tf 490.12 667.41 Td (Easy) Tj ET
+0.8 g
+0.4 w 56 648.41 m 539.28 648.41 l S
+0 g
+BT /F1 9 Tf 60.00 642.41 Td (YouTube) Tj ET
+BT /F1 9 Tf 137.32 642.41 Td (New uploads and, optionally,) Tj ET
+BT /F1 9 Tf 137.32 631.41 Td (live) Tj ET
+BT /F1 9 Tf 272.64 642.41 Td (Data API v3 key. 10,000 units a day by) Tj ET
+BT /F1 9 Tf 272.64 631.41 Td (default; a poll costs 1 unit per channel.) Tj ET
+BT /F1 9 Tf 490.12 642.41 Td (Easy) Tj ET
+0.8 g
+0.4 w 56 612.41 m 539.28 612.41 l S
+0 g
+BT /F1 9 Tf 60.00 606.41 Td (Reddit) Tj ET
+BT /F1 9 Tf 137.32 606.41 Td (New posts in a subreddit, or) Tj ET
+BT /F1 9 Tf 137.32 595.41 Td (hot) Tj ET
+BT /F1 9 Tf 272.64 606.41 Td (Public JSON endpoints work without a key at a) Tj ET
+BT /F1 9 Tf 272.64 595.41 Td (low rate. A registered app is safer.) Tj ET
+BT /F1 9 Tf 490.12 606.41 Td (Easy) Tj ET
+0.8 g
+0.4 w 56 576.41 m 539.28 576.41 l S
+0 g
+BT /F1 9 Tf 60.00 570.41 Td (Twitch) Tj ET
+BT /F1 9 Tf 137.32 570.41 Td (Going live, title and game) Tj ET
+BT /F1 9 Tf 272.64 570.41 Td (Client ID and secret, then an app token.) Tj ET
+BT /F1 9 Tf 272.64 559.41 Td (EventSub webhooks need a public HTTPS) Tj ET
+BT /F1 9 Tf 272.64 548.41 Td (endpoint; polling is simpler.) Tj ET
+BT /F1 9 Tf 490.12 570.41 Td (Moderate) Tj ET
+0.8 g
+0.4 w 56 529.41 m 539.28 529.41 l S
+0 g
+BT /F1 9 Tf 60.00 523.41 Td (Bluesky) Tj ET
+BT /F1 9 Tf 137.32 523.41 Td (New posts from an account) Tj ET
+BT /F1 9 Tf 272.64 523.41 Td (Public AT Protocol endpoints need no key for) Tj ET
+BT /F1 9 Tf 272.64 512.41 Td (reads. A login is needed for anything) Tj ET
+BT /F1 9 Tf 272.64 501.41 Td (personal.) Tj ET
+BT /F1 9 Tf 490.12 523.41 Td (Moderate) Tj ET
+0.8 g
+0.4 w 56 482.41 m 539.28 482.41 l S
+0 g
+BT /F1 9 Tf 60.00 476.41 Td (Kick) Tj ET
+BT /F1 9 Tf 137.32 476.41 Td (Live status and title) Tj ET
+BT /F1 9 Tf 272.64 476.41 Td (Public API is limited and has changed. App) Tj ET
+BT /F1 9 Tf 272.64 465.41 Td (registration is required.) Tj ET
+BT /F1 9 Tf 490.12 476.41 Td (Moderate) Tj ET
+0.8 g
+0.4 w 56 446.41 m 539.28 446.41 l S
+0 g
+BT /F1 9 Tf 60.00 440.41 Td (X \(Twitter\)) Tj ET
+BT /F1 9 Tf 137.32 440.41 Td (New posts from an account) Tj ET
+BT /F1 9 Tf 272.64 440.41 Td (Read access is a paid tier. The free tier is) Tj ET
+BT /F1 9 Tf 272.64 429.41 Td (write-only.) Tj ET
+BT /F1 9 Tf 490.12 440.41 Td (Hard) Tj ET
+0.8 g
+0.4 w 56 410.41 m 539.28 410.41 l S
+0 g
+BT /F1 9 Tf 60.00 404.41 Td (TikTok) Tj ET
+BT /F1 9 Tf 137.32 404.41 Td (New videos from an account) Tj ET
+BT /F1 9 Tf 272.64 404.41 Td (Developer app plus review. Unaudited apps only) Tj ET
+BT /F1 9 Tf 272.64 393.41 Td (see their own account.) Tj ET
+BT /F1 9 Tf 490.12 404.41 Td (Hard) Tj ET
+0.8 g
+0.4 w 56 374.41 m 539.28 374.41 l S
+0 g
+BT /F1 9 Tf 60.00 368.41 Td (Instagram) Tj ET
+BT /F1 9 Tf 137.32 368.41 Td (New posts from a business or) Tj ET
+BT /F1 9 Tf 137.32 357.41 Td (creator) Tj ET
+BT /F1 9 Tf 272.64 368.41 Td (Requires a Facebook app, a linked professional) Tj ET
+BT /F1 9 Tf 272.64 357.41 Td (account and review. Personal accounts are not) Tj ET
+BT /F1 9 Tf 272.64 346.41 Td (supported.) Tj ET
+BT /F1 9 Tf 490.12 368.41 Td (Hard) Tj ET
+0.8 g
+0.4 w 56 327.41 m 539.28 327.41 l S
+0 g
+BT /F1 9 Tf 60.00 321.41 Td (Podcasts) Tj ET
+BT /F1 9 Tf 137.32 321.41 Td (New episodes from a show) Tj ET
+BT /F1 9 Tf 272.64 321.41 Td (Read the show's own RSS feed. No platform) Tj ET
+BT /F1 9 Tf 272.64 310.41 Td (account needed.) Tj ET
+BT /F1 9 Tf 490.12 321.41 Td (Easy) Tj ET
+0.8 g
+0.4 w 56 291.41 m 539.28 291.41 l S
+0 g
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 9 0 R >>
+endobj
+11 0 obj
+<< /Length 1509 >>
+stream
+BT /F2 17 Tf 56.00 779.89 Td (What already exists to build on) Tj ET
+0.75 g
+0.75 w 56 769.89 m 539.28 769.89 l S
+0 g
+BT /F1 10.5 Tf 56.00 745.89 Td (This is why the feature is a plan rather than a wish. Each of these is in the bot now, and a) Tj ET
+BT /F1 10.5 Tf 56.00 730.39 Td (feed is a new caller of them rather than a new subsystem.) Tj ET
+BT /F1 10.5 Tf 58.00 707.91 Td (-) Tj ET
+BT /F1 10.5 Tf 72.00 707.91 Td (A poller that already checks a website feed on a timer, compares against stored external) Tj ET
+BT /F1 10.5 Tf 72.00 692.41 Td (ids and posts only what is new. See the website posts feature.) Tj ET
+BT /F1 10.5 Tf 58.00 674.91 Td (-) Tj ET
+BT /F1 10.5 Tf 72.00 674.91 Td (A scheduler whose state lives in the store, so a restart resumes instead of losing a) Tj ET
+BT /F1 10.5 Tf 72.00 659.41 Td (schedule.) Tj ET
+BT /F1 10.5 Tf 58.00 641.91 Td (-) Tj ET
+BT /F1 10.5 Tf 72.00 641.91 Td (One themed embed builder per card type, shared by preview and live post, so an alert) Tj ET
+BT /F1 10.5 Tf 72.00 626.41 Td (looks like every other PRISM message.) Tj ET
+BT /F1 10.5 Tf 58.00 608.91 Td (-) Tj ET
+BT /F1 10.5 Tf 72.00 608.91 Td (Per-guild config with live switches and a dashboard page that reads the same fields the) Tj ET
+BT /F1 10.5 Tf 72.00 593.41 Td (bot does.) Tj ET
+BT /F1 10.5 Tf 58.00 575.91 Td (-) Tj ET
+BT /F1 10.5 Tf 72.00 575.91 Td (A token store shape already in use for the website integration, which keeps a secret out) Tj ET
+BT /F1 10.5 Tf 72.00 560.41 Td (of a page.) Tj ET
+endstream
+endobj
+12 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 11 0 R >>
+endobj
+13 0 obj
+<< /Length 1955 >>
+stream
+BT /F2 17 Tf 56.00 779.89 Td (How it would be built) Tj ET
+0.75 g
+0.75 w 56 769.89 m 539.28 769.89 l S
+0 g
+BT /F1 10.5 Tf 56.00 745.89 Td (One module per platform, each exposing the same two functions: fetch the latest items, and) Tj ET
+BT /F1 10.5 Tf 56.00 730.39 Td (turn an item into an embed. A single registry lists them, and the poller walks whatever the) Tj ET
+BT /F1 10.5 Tf 56.00 714.89 Td (guild has switched on. Adding an eleventh platform then means adding one file and one) Tj ET
+BT /F1 10.5 Tf 56.00 699.39 Td (registry line, not touching the poller.) Tj ET
+BT /F1 10.5 Tf 58.00 676.91 Td (-) Tj ET
+BT /F1 10.5 Tf 72.00 676.91 Td (Each followed account is one row: platform, account or feed URL, target channel, optional) Tj ET
+BT /F1 10.5 Tf 72.00 661.41 Td (ping role, and the last id seen.) Tj ET
+BT /F1 10.5 Tf 58.00 643.91 Td (-) Tj ET
+BT /F1 10.5 Tf 72.00 643.91 Td (Deduplication is by the platform's own id where it has one, and by a hash of the title) Tj ET
+BT /F1 10.5 Tf 72.00 628.41 Td (and link where it does not. The same post is never announced twice, including across a) Tj ET
+BT /F1 10.5 Tf 72.00 612.91 Td (restart.) Tj ET
+BT /F1 10.5 Tf 58.00 595.41 Td (-) Tj ET
+BT /F1 10.5 Tf 72.00 595.41 Td (Rate limits are respected per platform and per guild, with a floor on the poll interval) Tj ET
+BT /F1 10.5 Tf 72.00 579.91 Td (so ten follows on a busy server do not turn into ten requests a minute.) Tj ET
+BT /F1 10.5 Tf 58.00 562.41 Td (-) Tj ET
+BT /F1 10.5 Tf 72.00 562.41 Td (A failure is recorded against the row and shown on the dashboard, rather than retrying) Tj ET
+BT /F1 10.5 Tf 72.00 546.91 Td (silently forever. A revoked token is the most common failure and the least obvious.) Tj ET
+BT /F1 10.5 Tf 58.00 529.41 Td (-) Tj ET
+BT /F1 10.5 Tf 72.00 529.41 Td (Tokens and keys are entered on the dashboard, stored per guild or per bot, and never) Tj ET
+BT /F1 10.5 Tf 72.00 513.91 Td (rendered back into a page.) Tj ET
+endstream
+endobj
+14 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 13 0 R >>
+endobj
+15 0 obj
+<< /Length 1179 >>
+stream
+BT /F2 17 Tf 56.00 779.89 Td (The parts that depend on other companies) Tj ET
+0.75 g
+0.75 w 56 769.89 m 539.28 769.89 l S
+0 g
+BT /F1 10.5 Tf 56.00 745.89 Td (Three platforms cannot be delivered by writing code alone. Saying so now is better than) Tj ET
+BT /F1 10.5 Tf 56.00 730.39 Td (discovering it after a date has been given.) Tj ET
+BT /F1 10.5 Tf 58.00 707.91 Td (-) Tj ET
+BT /F1 10.5 Tf 72.00 707.91 Td (X: reading an account's posts needs a paid API tier. There is no free read path left.) Tj ET
+BT /F1 10.5 Tf 58.00 690.41 Td (-) Tj ET
+BT /F1 10.5 Tf 72.00 690.41 Td (TikTok: an app must pass review before it can read any account other than its own.) Tj ET
+BT /F1 10.5 Tf 58.00 672.91 Td (-) Tj ET
+BT /F1 10.5 Tf 72.00 672.91 Td (Instagram: needs a Facebook app, a professional account linked to it, and review. A) Tj ET
+BT /F1 10.5 Tf 72.00 657.41 Td (personal account cannot be followed this way at all.) Tj ET
+BT /F1 10.5 Tf 56.00 633.91 Td (For those three, a self-hosted buyer must supply their own credentials and complete their) Tj ET
+BT /F1 10.5 Tf 56.00 618.41 Td (own review. PRISM can hold the token and do the polling; it cannot obtain the permission.) Tj ET
+endstream
+endobj
+16 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 15 0 R >>
+endobj
+17 0 obj
+<< /Length 1724 >>
+stream
+BT /F2 17 Tf 56.00 779.89 Td (Delivery in phases) Tj ET
+0.75 g
+0.75 w 56 769.89 m 539.28 769.89 l S
+0 g
+0.9 g
+0.5 w 56 734.89 483.28 19.00 re f
+0 g
+BT /F2 9 Tf 60.00 745.89 Td (Phase) Tj ET
+BT /F2 9 Tf 98.66 745.89 Td (Scope) Tj ET
+BT /F2 9 Tf 349.97 745.89 Td (Why this order) Tj ET
+0.8 g
+0.4 w 56 726.89 m 539.28 726.89 l S
+0 g
+BT /F1 9 Tf 60.00 720.89 Td (1) Tj ET
+BT /F1 9 Tf 98.66 720.89 Td (RSS, YouTube, Reddit, Podcasts) Tj ET
+BT /F1 9 Tf 349.97 720.89 Td (No approval, and four of the ten. Proves) Tj ET
+BT /F1 9 Tf 349.97 709.89 Td (the poller, dedupe and routing against) Tj ET
+BT /F1 9 Tf 349.97 698.89 Td (real feeds.) Tj ET
+0.8 g
+0.4 w 56 679.89 m 539.28 679.89 l S
+0 g
+BT /F1 9 Tf 60.00 673.89 Td (2) Tj ET
+BT /F1 9 Tf 98.66 673.89 Td (Twitch, Bluesky, Kick) Tj ET
+BT /F1 9 Tf 349.97 673.89 Td (Needs app credentials but no review. Live) Tj ET
+BT /F1 9 Tf 349.97 662.89 Td (status adds state rather than just a) Tj ET
+BT /F1 9 Tf 349.97 651.89 Td (feed.) Tj ET
+0.8 g
+0.4 w 56 632.89 m 539.28 632.89 l S
+0 g
+BT /F1 9 Tf 60.00 626.89 Td (3) Tj ET
+BT /F1 9 Tf 98.66 626.89 Td (X, TikTok, Instagram) Tj ET
+BT /F1 9 Tf 349.97 626.89 Td (Each blocked behind payment or review.) Tj ET
+BT /F1 9 Tf 349.97 615.89 Td (Delivered only for a buyer who has their) Tj ET
+BT /F1 9 Tf 349.97 604.89 Td (own access.) Tj ET
+0.8 g
+0.4 w 56 585.89 m 539.28 585.89 l S
+0 g
+BT /F1 10.5 Tf 56.00 573.89 Td (Each phase ends with the feature working end to end for its platforms, a dashboard page) Tj ET
+BT /F1 10.5 Tf 56.00 558.39 Td (listing the follows and their last post, and a test that a duplicate is not announced.) Tj ET
+BT /F1 10.5 Tf 56.00 542.89 Td (Nothing from a later phase is shown as available before it works.) Tj ET
+endstream
+endobj
+18 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 17 0 R >>
+endobj
+19 0 obj
+<< /Length 976 >>
+stream
+BT /F2 17 Tf 56.00 779.89 Td (What a buyer would configure) Tj ET
+0.75 g
+0.75 w 56 769.89 m 539.28 769.89 l S
+0 g
+BT /F1 10.5 Tf 58.00 745.89 Td (-) Tj ET
+BT /F1 10.5 Tf 72.00 745.89 Td (A follow: platform, the account or feed, the channel, and an optional role to ping.) Tj ET
+BT /F1 10.5 Tf 58.00 728.39 Td (-) Tj ET
+BT /F1 10.5 Tf 72.00 728.39 Td (A poll interval, within the floor that platform allows.) Tj ET
+BT /F1 10.5 Tf 58.00 710.89 Td (-) Tj ET
+BT /F1 10.5 Tf 72.00 710.89 Td (An optional message template, using the same placeholders as the rest of the bot.) Tj ET
+BT /F1 10.5 Tf 58.00 693.39 Td (-) Tj ET
+BT /F1 10.5 Tf 72.00 693.39 Td (Which theme the alert uses, so alerts match the server rather than looking bolted on.) Tj ET
+BT /F1 10.5 Tf 58.00 675.89 Td (-) Tj ET
+BT /F1 10.5 Tf 72.00 675.89 Td (A switch per follow, and a switch for the whole feature, so turning social alerts off) Tj ET
+BT /F1 10.5 Tf 72.00 660.39 Td (does not delete the follows.) Tj ET
+endstream
+endobj
+20 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 19 0 R >>
+endobj
+21 0 obj
+<< /Length 565 >>
+stream
+BT /F2 17 Tf 56.00 779.89 Td (What is not promised) Tj ET
+0.75 g
+0.75 w 56 769.89 m 539.28 769.89 l S
+0 g
+BT /F1 10.5 Tf 56.00 745.89 Td (Comments, replies, direct messages, follower counts as a live counter, and retroactive) Tj ET
+BT /F1 10.5 Tf 56.00 730.39 Td (history are all out of scope. This feature announces new posts; it does not mirror an) Tj ET
+BT /F1 10.5 Tf 56.00 714.89 Td (account. A platform that removes its free read access removes the feature for that platform,) Tj ET
+BT /F1 10.5 Tf 56.00 699.39 Td (and no amount of code prevents that.) Tj ET
+endstream
+endobj
+22 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 21 0 R >>
+endobj
+xref
+0 23
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000176 00000 n 
+0000000273 00000 n 
+0000000375 00000 n 
+0000000805 00000 n 
+0000000947 00000 n 
+0000002338 00000 n 
+0000002480 00000 n 
+0000006898 00000 n 
+0000007041 00000 n 
+0000008602 00000 n 
+0000008746 00000 n 
+0000010753 00000 n 
+0000010897 00000 n 
+0000012128 00000 n 
+0000012272 00000 n 
+0000014048 00000 n 
+0000014192 00000 n 
+0000015219 00000 n 
+0000015363 00000 n 
+0000015979 00000 n 
+trailer
+<< /Size 23 /Root 1 0 R >>
+startxref
+16123
+%%EOF

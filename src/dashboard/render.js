@@ -133,6 +133,28 @@ td.nowrap,td code,th.nowrap{white-space:nowrap}
 .row-actions .btn{white-space:nowrap}
 @media (max-width:720px){.admin-actions{flex-direction:column;align-items:stretch}}
 footer{color:var(--muted);font-size:12px;text-align:center;padding:0 0 30px}
+/* A card preview. Deliberately shaped like Discord's own embed (dark panel,
+   coloured bar on the left, small grey footer) so an owner can judge the accent
+   colour and the amount of text rather than a dashboard approximation of it. */
+.dc-msg{background:#0d1117;border-radius:12px;padding:14px;margin:0 0 12px}
+.dc-embed{background:#232428;border-left:4px solid #4f545c;border-radius:6px;padding:14px 16px;display:flex;gap:14px}
+.dc-body{flex:1;min-width:0}
+.dc-thumb{width:64px;height:64px;border-radius:8px;order:2;object-fit:cover;flex:none}
+.dc-title{font-weight:700;font-size:16px;margin-bottom:6px;word-wrap:break-word}
+.dc-desc{font-size:14px;line-height:1.5;color:#dbdee1;word-wrap:break-word}
+.dc-fields{margin-top:10px;display:grid;gap:8px}
+.dc-field-name{font-size:13px;font-weight:700;color:#f2f3f5}
+.dc-field-value{font-size:13px;color:#dbdee1}
+.dc-footer{font-size:11px;color:#a3a6aa;margin-top:10px}
+.dc-content{font-size:13px;color:#f2f3f5;margin-top:8px}
+.theme-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+.theme-card{border:1px solid var(--line);border-radius:12px;padding:12px;background:rgba(255,255,255,.015)}
+.theme-card.on{border-color:var(--green);box-shadow:0 0 0 1px var(--green) inset}
+.theme-card .tname{font-weight:700;font-size:14px;display:flex;align-items:center;gap:8px}
+.theme-card .tnote{font-size:12px;color:var(--muted);margin-top:4px}
+.theme-card .tbar{height:6px;border-radius:999px;margin:8px 0}
+.theme-card form{margin:8px 0 0}
+.theme-card .btn{width:100%;padding:7px 10px;font-size:12px}
 @media (max-width:600px){main{padding:22px 14px 48px}.hero{padding:24px}}
 `;
 
@@ -259,6 +281,10 @@ function nav(guildId, active, { locked = false } = {}) {
         ['modmail', 'ModMail'],
         ['website', 'Website posts'],
         ['scheduled', 'Scheduled'],
+        ['cards', 'Cards &amp; themes'],
+        ['levels', 'Levels &amp; shop'],
+        ['utilities', 'Utilities'],
+        ['engagement', 'Engagement'],
         ['scan', 'Server scan'],
         ['rules', 'Rules'],
         ['builder', 'Build server'],

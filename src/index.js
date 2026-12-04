@@ -28,6 +28,7 @@ import { startFeedPoller, startPurgeWorker } from './services/feedPoller.js';
 import { startScheduler } from './services/scheduler.js';
 import { keepaliveTarget, loginWithRetry, startKeepalive } from './services/keepalive.js';
 import { runJoinFlow, describeJoin, shouldAnnounce, neverActivated } from './services/joinFlow.js';
+import { handleTicketChannelDelete } from './services/ticketBuffer.js';
 import { licenseState } from './licensing.js';
 import { EmbedBuilder } from 'discord.js';
 
@@ -312,6 +313,12 @@ client.on(Events.MessageReactionAdd, (reaction, user) => {
 
   run().catch((err) => error('Starboard failed', err));
 });
+client.on(Events.ChannelDelete, (channel) => {
+  // A ticket channel deleted without pressing Close still gets a transcript, from
+  // the buffer kept as the conversation happened.
+  handleTicketChannelDelete(client, channel).catch((err) => error('Deleted-ticket transcript failed', err));
+});
+
 client.on(Events.GuildCreate, (guild) => {
   // GuildCreate fires on every restart for every server the bot is already in,
   // not only when it is newly added. Running the full join scan each time would

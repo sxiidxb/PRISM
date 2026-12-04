@@ -62,18 +62,53 @@ export async function onGuildMemberAdd(client, member) {
     }
   }
 
-  // 3. Welcome message
+  // 3. Welcome message. The styled card is the default when it is switched on;
+  // the plain text message stays available because plenty of servers prefer one
+  // line of text to an embed.
   if (config.modules.onboarding !== false && config.welcome.enabled && config.welcome.channelId) {
     const channel =
       guild.channels.cache.get(config.welcome.channelId) ??
       (await guild.channels.fetch(config.welcome.channelId).catch(() => null));
     if (channel?.isTextBased?.()) {
-      await channel
-        .send({
-          content: applyTemplate(config.welcome.message, { guild, member }),
-          allowedMentions: { users: [member.id] },
-        })
-        .catch(() => {});
+      const { buildWelcomeCard } = await import('../services/cards.js');
+      const useCard = config.cards?.welcome?.enabled !== false;
+      const payload = useCard
+        ? buildWelcomeCard({ guild, member, config, count: guild.memberCount })
+        : {
+            content: applyTemplate(config.welcome.message, { guild, member }),
+            allowedMentions: { users: [member.id] },
+          };
+      await channel.send(payload).catch(() => {});
+    }
+  }
+
+  // 3b. Invite attribution. Discord does not say who invited someone, so the
+  // uses count is compared against a snapshot taken on the previous join. A miss
+  // is reported as a miss, not guessed at.
+  if (config.inviteTracker?.enabled && !member.user.bot) {
+    const { trackInvite } = await import('../services/utilities.js');
+    const before = client.inviteSnapshots?.get(guild.id) ?? null;
+    const tracked = await trackInvite({ client, guild, member, before }).catch(() => null);
+    void tracked;
+    const { snapshotInvites } = await import('../services/utilities.js');
+    const fresh = await snapshotInvites(guild);
+    if (client.inviteSnapshots) client.inviteSnapshots.set(guild.id, fresh);
+  }
+
+  // 3c. Birthday check for the member who just joined, so someone who joins on
+  // their birthday is not missed until the next day.
+  if (config.birthdays?.enabled && config.birthdays.channelId) {
+    const now = new Date();
+    if (client.store.birthdaysOn(guild.id, now.getUTCMonth() + 1, now.getUTCDate()).includes(member.id)) {
+      const channel = guild.channels.cache.get(config.birthdays.channelId);
+      if (channel?.isTextBased?.()) {
+        await channel
+          .send({
+            content: String(config.birthdays.message || 'Happy birthday {user}! 🎂').replaceAll('{user}', `<@${member.id}>`),
+            allowedMentions: { users: [member.id] },
+          })
+          .catch(() => {});
+      }
     }
   }
 

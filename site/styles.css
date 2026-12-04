@@ -301,6 +301,16 @@ code {
 .show-card h3 { font-size: 18px; margin-bottom: 8px; }
 .show-card p { font-size: 15px; color: var(--ink-2); }
 .show-card code { font-size: 13.5px; }
+.show-card .link { font-size: 15px; }
+.show-card p + p { margin-top: 12px; }
+
+/* A sub-heading inside the feature section, between groups of cards. */
+.showcase-head {
+  font-size: 22px;
+  margin: 44px 0 0;
+  letter-spacing: -0.01em;
+}
+.showcase-head .soon { vertical-align: 3px; }
 
 /* custom orders */
 .order-lead { margin-top: 14px; max-width: 62ch; }
