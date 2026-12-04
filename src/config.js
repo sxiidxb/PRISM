@@ -10,7 +10,7 @@ export const env = {
   clientId: process.env.CLIENT_ID?.trim() || '',
   clientSecret: process.env.DISCORD_CLIENT_SECRET?.trim() || '',
   guildId: process.env.GUILD_ID?.trim() || '',
-  ownerId: process.env.OWNER_DISCORD_ID?.trim() || '1052909930073567232',
+  ownerId: process.env.OWNER_DISCORD_ID?.trim() || '',
   dataDir,
   dataFile: path.resolve(dataDir, 'prism.json'),
   // When set, all state lives in PostgreSQL instead of the JSON file. Empty
@@ -28,6 +28,11 @@ export const env = {
   // store is already keyed by a random id, so this only matters when sessions
   // need to survive a restart on a platform without sticky memory.
   sessionSecret: process.env.SESSION_SECRET?.trim() || '',
+
+  // The public website the bot links to. Empty by default: a copy of the code
+  // should not point at somebody else's marketing site or support server.
+  publicSiteUrl: (process.env.PUBLIC_SITE_URL?.trim() || '').replace(/\/$/, ''),
+  supportServerUrl: process.env.SUPPORT_SERVER_URL?.trim() || '',
 };
 
 export function assertEnv() {

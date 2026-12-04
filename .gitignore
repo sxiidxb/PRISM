@@ -1,7 +1,12 @@
 node_modules/
 .env
-data/
 *.log
 .DS_Store
+dist/
+
+# Runtime state. Anchored to the repository root on purpose: a bare `data/`
+# would also match src/data/, which is source code, and silently keep it out of
+# the repository.
+/data/
 .cloud-attachments/
 .freebuff/

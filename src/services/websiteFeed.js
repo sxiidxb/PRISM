@@ -11,6 +11,7 @@
  * sends ETag / If-Modified-Since so a quiet feed costs almost nothing.
  */
 import { EmbedBuilder } from 'discord.js';
+import { env } from '../config.js';
 import { MessageError, canEmbed, resolveChannel } from './messages.js';
 
 const COLORS = { prism: 0x2fe06b, updated: 0x5865f2, bad: 0xff6b6b };
@@ -112,7 +113,7 @@ export async function fetchFeed(url, { etag = null, lastModified = null } = {}) 
   const timer = setTimeout(() => controller.abort(), FEED_TIMEOUT_MS);
 
   try {
-    const headers = { 'user-agent': 'PRISM/1.0 (+https://prismbot.cc.cd)' };
+    const headers = { 'user-agent': `PRISM/1.0${env.publicSiteUrl ? ` (+${env.publicSiteUrl})` : ''}` };
     if (etag) headers['if-none-match'] = etag;
     if (lastModified) headers['if-modified-since'] = lastModified;
 

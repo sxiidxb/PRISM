@@ -15,15 +15,24 @@ import { groupCommands } from './meta.js';
 
 const COLORS = { prism: 0x2fe06b, info: 0x5865f2 };
 
-const SUPPORT_SERVER = 'https://discord.gg/wRyCRF75At';
-const SITE = 'https://prismbot.cc.cd';
-
-const dashboardUrl = (guildId) =>
-  guildId ? `${env.dashboardBaseUrl}/dashboard/${guildId}` : `${env.dashboardBaseUrl}/dashboard`;
+// Both of these come from .env so a partner running their own copy is not
+// sending members to somebody else's site or support server. Empty means the
+// button is left out rather than pointing nowhere.
+const SUPPORT_SERVER = env.supportServerUrl;
+const SITE = env.publicSiteUrl;
 
 const row = (...buttons) => new ActionRowBuilder().addComponents(...buttons);
 
 const linkButton = (label, url) => new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel(label).setURL(url);
+
+/** Buttons that exist, so a missing URL never produces an empty ActionRow. */
+const linkRow = (...buttons) => {
+  const present = buttons.filter((button) => button?.data?.url);
+  return present.length ? row(...present) : null;
+};
+
+const dashboardUrl = (guildId) =>
+  guildId ? `${env.dashboardBaseUrl}/dashboard/${guildId}` : `${env.dashboardBaseUrl}/dashboard`;
 
 // ------------------------------------------------------------------- /prism
 
@@ -49,7 +58,12 @@ const prism = {
 
     await interaction.reply({
       embeds: [embed],
-      components: [row(linkButton('Open dashboard', url), linkButton('What PRISM does', `${SITE}/#features`))],
+      components: [
+        linkRow(
+          linkButton('Open dashboard', url),
+          SITE ? linkButton('What PRISM does', `${SITE}/#features`) : null,
+        ),
+      ].filter(Boolean),
       flags: MessageFlags.Ephemeral,
     });
   },
@@ -161,8 +175,11 @@ function helpView(page) {
     embed,
     components: [
       row(pageButton('overview', 'Overview'), pageButton('setup', 'Quick setup'), pageButton('commands', 'Commands')),
-      row(linkButton('Open dashboard', `${SITE}/dashboard`), linkButton('Support server', SUPPORT_SERVER)),
-    ],
+      linkRow(
+        linkButton('Open dashboard', `${env.dashboardBaseUrl}/dashboard`),
+        SUPPORT_SERVER ? linkButton('Support server', SUPPORT_SERVER) : null,
+      ),
+    ].filter(Boolean),
   };
 }
 

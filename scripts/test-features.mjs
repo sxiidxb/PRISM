@@ -56,14 +56,14 @@ const store = new Store('./data/__features.json');
 store.load();
 const config = store.getGuild(guild.id);
 
-const user = { userId: '1052909930073567232', username: 'owner', guilds: [] };
+const user = { userId: '123456789012345678', username: 'owner', guilds: [] };
 
 console.log('\nDashboard pages');
 
 for (const [name, page, extra] of [
   ['automations', automationsPage, { channels, voiceChannels }],
   ['modmail', modmailPage, { channels, roles, threads: [] }],
-  ['website', websitePage, { channels, posts: [], siteBase: 'https://dashboard.prismbot.cc.cd' }],
+  ['website', websitePage, { channels, posts: [], siteBase: 'https://dashboard.example.com' }],
   ['send', sendPage, { channels }],
 ]) {
   const html = withCsrf(page({ user, guild, config, flash: null, ...extra }), 'csrf-token');

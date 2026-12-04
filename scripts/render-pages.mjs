@@ -23,7 +23,7 @@ const guild = {
   members: { me: { permissions: { has: () => true } } },
 };
 
-const user = { userId: '1052909930073567232', username: 'owner', globalName: 'Owner', guilds: [guild] };
+const user = { userId: '123456789012345678', username: 'owner', globalName: 'Owner', guilds: [guild] };
 const config = structuredClone(DEFAULT_GUILD_CONFIG);
 config.license = { status: 'active', expiresAt: null, activatedAt: Date.now() };
 config.automations.sticky = { enabled: true, channelId: '111111111111111111', message: 'Read #rules before posting.', every: 8 };
@@ -53,7 +53,7 @@ const thread = {
 const pages = {
   automations: automationsPage({ user, guild, config, channels, voiceChannels: [] }),
   modmail: modmailPage({ user, guild, config, channels, roles, threads: [thread] }),
-  website: websitePage({ user, guild, config, channels, posts: [], siteBase: 'https://dashboard.prismbot.cc.cd' }),
+  website: websitePage({ user, guild, config, channels, posts: [], siteBase: 'https://dashboard.example.com' }),
   send: sendPage({ user, guild, config, channels }),
   modules: modulesPage({ user, guild, config, license: { active: true, status: 'active' } }),
   community: communityPage({ user, guild, config, channels, categories, roles }),

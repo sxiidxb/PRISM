@@ -1,4 +1,12 @@
+import { env } from '../config.js';
 import { check, esc, field, flashHtml, nav, shell } from './render.js';
+
+// The support link is optional: a copy of the code has no support server of its
+// own, and a dead link is worse than no link.
+const supportLink = (text) =>
+  env.supportServerUrl
+    ? `<a href="${esc(env.supportServerUrl)}" rel="noopener noreferrer" target="_blank">${text}</a>`
+    : text;
 
 const day = (ms) => (ms ? new Date(ms).toISOString().slice(0, 10) : 'lifetime');
 
@@ -43,7 +51,7 @@ ${
           </form>
         </section>`
 }
-<p class="muted">Support is in the <a href="https://discord.gg/wRyCRF75At" rel="noopener noreferrer" target="_blank">PRISM server</a>.</p>`,
+<p class="muted">${env.supportServerUrl ? `Support is in the ${supportLink('support server')}.` : 'Support is handled by whoever runs this copy of the bot.'}</p>`,
   });
 }
 
@@ -106,7 +114,7 @@ ${
   <div class="scroll"><table><thead><tr><th>When (UTC)</th><th>Action</th><th>By</th><th>Detail</th></tr></thead><tbody>${rows}</tbody></table></div>
 </section>
 
-<p class="muted" style="margin-top:8px">Questions go to the <a href="https://discord.gg/wRyCRF75At" rel="noopener noreferrer" target="_blank">support server</a>.</p>`,
+<p class="muted" style="margin-top:8px">${env.supportServerUrl ? `Questions go to the ${supportLink('support server')}.` : 'Questions go to whoever runs this copy of the bot.'}</p>`,
   });
 }
 
