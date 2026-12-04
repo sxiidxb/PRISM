@@ -145,6 +145,16 @@ That one checks the live side: token validity, whether `CLIENT_ID` belongs to th
 same application as the token, both privileged intents, whether commands are
 actually registered, the server count, and whether the dashboard answers.
 
+### One permission trap
+
+The invite already asks for Manage Channels and Manage Roles, but Discord also
+applies **role position**: a bot cannot create or manage a role above its own
+highest role. If PRISM's role sits at the bottom of the list, `/prism-build` will
+create every channel and then report that it could not create Admin, Moderator
+and the rest. The result page names each one, so it is not silent, but the fix is
+to drag PRISM's role near the top before building. The same applies to banning:
+a member whose highest role is above PRISM's cannot be banned.
+
 ## The keepalive, and what it is not
 
 The bot pings its own `/healthz` every four minutes. On a host that sleeps an idle
