@@ -263,6 +263,19 @@ it.
 3. For someone else's server, they press **Request activation** in Discord, or
    ask from the dashboard. Approve it in \`/admin\`. Every feature page then opens.
 
+### Activating a server yourself
+
+\`/admin\` has a **Find server** box that takes a server **id or name**:
+
+- An id always works, even before the bot is invited. That pre-approves the server,
+  so a later invite lands on an already-active server.
+- A name matches only servers the bot is already in, and only when it is
+  unambiguous. If two servers match, nothing changes and both are listed with
+  their ids.
+
+The page shows the server it found and asks before changing anything, so a typo
+cannot switch on the wrong community.
+
 To make yourself the owner, put **your own** Discord user ID in
 \`OWNER_DISCORD_ID\`. If you leave it empty nobody is an owner, no server can be
 activated, and the bot will reply to commands but never act on a message.
