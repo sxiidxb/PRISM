@@ -77,6 +77,12 @@ const pages = {
     scan: {
       at: Date.now() - 120_000,
       by: 'system',
+      autoSyncedAt: Date.now() - 118_000,
+      autoSync: {
+        bots: ['Carl-bot'],
+        applied: ['logs.channelId', 'welcome.channelId', 'tickets.staffRoleId'],
+        toggles: ['caps'],
+      },
       summary: {
         counts: { textChannels: 12, voiceChannels: 4, categories: 5, roles: 18 },
         autoMod: {

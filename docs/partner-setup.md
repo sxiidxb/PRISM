@@ -70,6 +70,18 @@ npm run deploy-commands
 Global commands can take up to an hour to appear. Set `GUILD_ID` in `.env` to
 publish into one server instantly while testing.
 
+Before going further, run the install check:
+
+```sh
+npm run doctor
+```
+
+It reads the token's own application id, so it catches the classic case where
+`CLIENT_ID` belongs to a different app: Discord accepts the registration, returns
+success, and the commands never appear on this bot. It also reports whether the two
+privileged intents are on, whether any commands are registered, and whether the
+dashboard answers.
+
 ## 5. Activate a server
 
 Adding the bot does nothing. A server stays inert until it is activated, which is
@@ -98,9 +110,32 @@ bot's own role hierarchy, and Discord's native AutoMod rules.
 
 ### Moving over from another bot
 
-The scan also looks at the other bots in the member cache and builds an import
-plan: which of their jobs have a PRISM equivalent, and whether this server is
-already set up for it.
+When PRISM joins a server that already runs another bot, the join scan goes
+further than suggesting: it **carries the safe half of that bot's setup across
+automatically** (`src/services/autoSync.js`). The owner opens a dashboard that is
+already arranged instead of an empty one.
+
+When it runs, it is safe by construction: a newly added server is *inactive*, so
+none of this can act on a member until the owner approves the server.
+
+What it fills in on its own:
+
+- a channel or role the scan found with **high** confidence, and only if it still
+  exists when the sync runs
+- the automation filters the bot being replaced actually ran, and only from an
+  explicit list of switches
+
+What it leaves for the owner, with a visible reason on the scan page:
+
+- anything the scan only guessed at (medium confidence)
+- anything that is not a channel, role or filter
+- turning on a whole module, because enabling levels would start awarding points
+  from zero
+- the punishment settings: the sync changes which jobs run, never what happens to
+  a member
+
+When it changes something, the owner gets one short DM and the scan page shows a
+banner naming the old bot. A server with no other bot is left completely alone.
 
 | State | Meaning | What to do |
 | --- | --- | --- |
@@ -151,4 +186,4 @@ the profile signals under **Account signals**.
 | Cannot time out or ban a member | The bot's role is below that member's highest role |
 | Sign-in loops | `DASHBOARD_BASE_URL` is not the address in the browser, or is HTTP in production |
 | `/guilds` 404s | `DASHBOARD_BASE_URL` points at a static host instead of this process |
-| Commands missing | `npm run deploy-commands` was not run, or they are still propagating |
+| Commands missing | `npm run doctor`. It reports whether commands are registered at all and whether `CLIENT_ID` matches the token |

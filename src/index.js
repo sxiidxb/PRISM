@@ -15,7 +15,7 @@ import { onGuildMemberAdd } from './handlers/guildMemberAdd.js';
 import { onGuildMemberRemove } from './handlers/guildMemberRemove.js';
 import { onGuildMemberUpdate } from './handlers/guildMemberUpdate.js';
 import { onInteractionCreate } from './handlers/interactionCreate.js';
-import { registerCommands } from './commands/register.js';
+import { registerCommands, listRegisteredCommands, resolveApplicationId } from './commands/register.js';
 import { startDashboard } from './dashboard/server.js';
 import { error, log, warn } from './util/log.js';
 import {
@@ -26,7 +26,8 @@ import {
 } from './automation/message.js';
 import { startFeedPoller, startPurgeWorker } from './services/feedPoller.js';
 import { startScheduler } from './services/scheduler.js';
-import { scanGuild } from './services/scanner.js';
+import { runJoinFlow, describeJoin, shouldAnnounce } from './services/joinFlow.js';
+import { EmbedBuilder } from 'discord.js';
 
 assertEnv();
 
@@ -51,30 +52,76 @@ try {
 client.raid = new RaidTracker();
 
 /**
- * Scan a guild shortly after PRISM joins it.
+ * Scan a guild shortly after PRISM joins it, and carry over what another bot was
+ * already doing.
  *
  * Discord sends GuildCreate before the channel and role caches have necessarily
  * settled, so this waits briefly and re-fetches the guild. A failure is logged
  * and leaves no scan behind, which is harmless: the owner can run the scan from
  * the dashboard.
+ *
+ * The sync only arranges settings. A new server is inactive until the owner
+ * approves it, so none of this can act on a member before then.
  */
-async function runInitialScan(client, guild) {
+async function runInitialScan(client, guild, { fresh: isFreshJoin = true } = {}) {
   await new Promise((resolve) => setTimeout(resolve, 2_000));
 
   // The guild may have been left again in the meantime.
   if (!client.guilds.cache.has(guild.id)) return;
 
   const fresh = await client.guilds.fetch(guild.id).catch(() => guild);
-  const summary = await scanGuild(fresh, {
-    config: client.store.getGuild(guild.id),
+
+  const report = await runJoinFlow({
+    store: client.store,
+    guild: fresh,
     clientUserId: client.user?.id ?? null,
+    ownerId: env.ownerId,
+    isFreshJoin,
   });
 
-  client.store.saveScan(guild.id, summary, { by: 'system' });
-  log(
-    `Scanned new guild ${guild.id}: ${summary.counts.textChannels} text, ` +
-      `${summary.counts.roles} roles, ${summary.suggestions.length} suggestion(s).`,
-  );
+  if (report.activated) {
+    log(`Guild ${guild.id} belongs to the bot owner, so it is active immediately.`);
+  }
+
+  log(`Guild ${guild.id}: ${describeJoin(report)}`);
+  if (report.error) error(`Automatic sync failed for guild ${guild.id}`, report.error);
+
+  if (shouldAnnounce(report, { ownerId: env.ownerId, guildOwnerId: fresh.ownerId })) {
+    await announceSync(client, fresh, report.sync).catch((err) => error('Sync notice failed', err));
+  }
+}
+
+/**
+ * One short DM to the server owner after a real migration.
+ *
+ * A DM is used rather than a channel message because a brand-new server has no
+ * obvious place to post, and posting into #general uninvited is the sort of thing
+ * that gets a bot kicked. The caller decides whether to send this at all; see
+ * `shouldAnnounce`.
+ */
+async function announceSync(client, guild, sync) {
+  if (!sync) return;
+
+  const lines = [];
+  if (sync.bots.length) lines.push(`Moving over from: ${sync.bots.join(', ')}.`);
+  if (sync.applied.length) lines.push(`Filled in ${sync.applied.length} setting(s), such as the log channel and staff role.`);
+  const switched = sync.toggles.filter((entry) => entry.changed);
+  if (switched.length) lines.push(`Switched on: ${switched.map((entry) => entry.key).join(', ')}.`);
+  if (sync.skipped.length) lines.push(`${sync.skipped.length} guess(es) need your decision; they are on the scan page.`);
+
+  lines.push('');
+  lines.push('Nothing acts on your members yet. Open the dashboard and approve the server to switch it on.');
+  lines.push(`${env.dashboardBaseUrl}/dashboard/${guild.id}`);
+
+  const embed = new EmbedBuilder()
+    .setColor(0x2fe06b)
+    .setTitle('PRISM is set up, waiting for you')
+    .setDescription(lines.join('\n'));
+
+  // Who added the bot is not recorded, so the server owner is the reliable
+  // recipient. Ask the guild so we do not depend on the cache being warm.
+  const owner = await guild.fetchOwner().catch(() => null);
+  if (owner) await owner.send({ embeds: [embed] }).catch(() => {});
 }
 
 client.once(Events.ClientReady, async (ready) => {
@@ -91,12 +138,37 @@ client.once(Events.ClientReady, async (ready) => {
     warn('The Server Members intent is not enabled; the join gate and account-age checks will not work.');
   }
 
+  // With no owner id nobody is an owner, so no server can ever be switched on and
+  // the bot stays silent in every server. Say that once, plainly, at startup.
+  if (!env.ownerId) {
+    warn(
+      'OWNER_DISCORD_ID is empty. Nobody can activate a server, so PRISM will reply to commands but ' +
+        'never act on messages. Set it to your own Discord user id in .env.',
+    );
+  }
+
   ready.user.setActivity('for CSAM & NSFW spam', { type: ActivityType.Watching });
+
+  // Register against the application the token belongs to, not the id typed into
+  // .env. A stale CLIENT_ID registers commands on a different app: Discord
+  // answers 200 and the commands never appear here.
+  const resolved = resolveApplicationId({
+    clientId: env.clientId,
+    applicationId: ready.application?.id,
+    userId: ready.user.id,
+  });
+
+  if (resolved.mismatch) {
+    warn(
+      `CLIENT_ID in .env is ${resolved.configured} but this token belongs to application ${resolved.id}. ` +
+        'Registering against the token application, which is the one Discord shows commands for.',
+    );
+  }
 
   try {
     const result = await registerCommands({
       token: env.token,
-      clientId: env.clientId || ready.user.id,
+      clientId: resolved.id,
       guildId: env.guildId,
     });
     log(
@@ -104,6 +176,21 @@ client.once(Events.ClientReady, async (ready) => {
         ? `Registered ${result.count} commands in guild ${result.guildId}.`
         : `Registered ${result.count} commands globally (Discord may take up to an hour to show them).`,
     );
+
+    // Read back what Discord now holds. If the list is empty or short, saying so
+    // here is far cheaper than the owner opening Discord and guessing.
+    const live = await listRegisteredCommands({ token: env.token, applicationId: resolved.id }).catch(() => null);
+    if (live) {
+      const names = new Set(live.map((entry) => entry.name));
+      const missing = ['prism', 'prism-cmds', 'prism-help'].filter((name) => !names.has(name));
+      if (!live.length) {
+        warn('Discord reports zero global commands for this application after registering. Check that the bot was invited with the applications.commands scope.');
+      } else if (missing.length) {
+        warn(`These core commands are not live yet: ${missing.join(', ')}. Discord can take up to an hour for global commands.`);
+      } else {
+        log(`Discord confirms ${live.length} global command(s), including /prism.`);
+      }
+    }
   } catch (err) {
     error(
       'Could not register slash commands. Check CLIENT_ID and that the bot was invited with applications.commands.',
@@ -177,10 +264,15 @@ client.on(Events.MessageReactionAdd, (reaction, user) => {
   run().catch((err) => error('Starboard failed', err));
 });
 client.on(Events.GuildCreate, (guild) => {
-  // A new server is scanned once, so its dashboard already has suggestions the
-  // first time an owner opens it. It runs in the background: joining must never
-  // be blocked or fail because a scan hit a permission wall.
-  runInitialScan(client, guild).catch((err) => error(`Initial scan failed for guild ${guild.id}`, err));
+  // GuildCreate fires on every restart for every server the bot is already in,
+  // not only when it is newly added. Running the full join scan each time would
+  // re-scan (and potentially re-arrange) servers on every deploy. A real join is
+  // recognised by a recent joinedAt.
+  const joinedRecently = guild.joinedAt ? Date.now() - guild.joinedAt.getTime() < 10 * 60_000 : false;
+
+  runInitialScan(client, guild, { fresh: joinedRecently }).catch((err) =>
+    error(`Initial scan failed for guild ${guild.id}`, err),
+  );
 });
 
 client.on(Events.GuildDelete, (guild) => {

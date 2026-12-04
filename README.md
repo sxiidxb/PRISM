@@ -56,13 +56,40 @@ value the browser sends.
 
 ```sh
 npm install
-cp .env.example .env      # fill in DISCORD_TOKEN, DISCORD_CLIENT_SECRET, OWNER_DISCORD_ID
+cp .env.example .env      # fill in DISCORD_TOKEN, CLIENT_ID, DISCORD_CLIENT_SECRET, OWNER_DISCORD_ID
+npm run doctor            # checks the whole install and says what is wrong, in order
 npm start
 ```
 
 The dashboard starts on `DASHBOARD_HOST:DASHBOARD_PORT` and only when
 `DISCORD_CLIENT_SECRET` is set. Add `DASHBOARD_BASE_URL/callback` as the OAuth redirect
 in the Developer Portal.
+
+`npm run doctor` is the fastest way through a broken install. It reports, without
+printing any secret: whether the token is valid, whether `CLIENT_ID` belongs to the same
+application as the token, whether the two privileged intents are on, whether any slash
+commands are actually registered, how many servers the bot is in, and whether the
+dashboard address answers.
+
+### Commands do not appear in Discord
+
+This is almost always one of two things:
+
+1. **Commands were never registered.** They are registered at startup and by
+   `npm run deploy-commands`. Without either, `/prism` shows only other bots' commands.
+2. **`CLIENT_ID` points at a different application than the token.** Discord accepts the
+   registration and returns success, but the commands belong to that other app. The bot
+   now registers against the application the *token* belongs to and warns when the two
+   disagree, so this cannot fail silently.
+
+Global commands can take up to an hour to appear. Set `GUILD_ID` to one server while
+testing and they appear there instantly.
+
+### Adding PRISM to your own test server
+
+If the server's owner is the account in `OWNER_DISCORD_ID`, PRISM switches that server
+on as soon as it joins, with no approval step. A customer's server is unaffected: it
+still waits for the owner to approve it, which is the consent gate.
 
 ### Bot settings worth knowing
 

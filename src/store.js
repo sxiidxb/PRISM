@@ -396,10 +396,22 @@ export class Store {
    * Record a scan result on the guild config. The raw channel and role summary
    * is kept because the dashboard shows it; suggestions are separate so an
    * owner can accept some and ignore the rest.
+   *
+   * A re-scan refreshes what was *found* but must not rewrite history: a
+   * suggestion already applied stays applied, and the record of an automatic
+   * sync survives. Discord re-emits GuildCreate for every server on restart, so
+   * a scan refresh happens constantly; wiping the "already applied" marks here
+   * would make the dashboard re-offer settings the owner had already accepted,
+   * and would make the auto-sync banner vanish after a deploy.
    */
   saveScan(guildId, summary, { by = null } = {}) {
     const config = this.getGuild(guildId);
+    const previous = config.scanned ?? {};
+    const previouslyApplied = previous.applied ?? [];
+    const appliedFields = new Set(previouslyApplied.map((entry) => entry.field));
+
     config.scanned = {
+      ...previous,
       autoModPresent: Boolean(summary.autoMod?.rules?.length),
       at: summary.scannedAt ?? Date.now(),
       by,
@@ -417,9 +429,13 @@ export class Store {
         importPlan: summary.importPlan ?? [],
         warnings: summary.warnings ?? [],
       },
-      suggestions: (summary.suggestions ?? []).map((entry) => ({ ...entry, applied: false })),
+      suggestions: (summary.suggestions ?? []).map((entry) => ({
+        ...entry,
+        // Carry an earlier acceptance forward, so it is not offered a second time.
+        applied: appliedFields.has(entry.field),
+      })),
       warnings: summary.warnings ?? [],
-      applied: [],
+      applied: previouslyApplied,
     };
     config.updatedAt = Date.now();
     this.touch('guilds');

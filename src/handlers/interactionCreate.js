@@ -8,6 +8,7 @@ import {
 import { commandMap } from '../commands/index.js';
 import { env } from '../config.js';
 import { isOwner, licenseState } from '../licensing.js';
+import { handleActivationRequest } from './activationRequest.js';
 import { error as logError } from '../util/log.js';
 import { SAY_MODAL_PREFIX, handleSayModal } from '../commands/say.js';
 import { handleCoreComponent } from '../commands/core.js';
@@ -18,23 +19,34 @@ import { handleModmailComponent } from './modmailComponents.js';
  * on gets one short reply and no feature list, so the bot cannot be used to
  * explore what it does before it is approved.
  */
+
 function activationPayload(guildId) {
   const embed = new EmbedBuilder()
     .setColor(0xffb86b)
     .setTitle('This server is not active')
     .setDescription(
       'The PRISM owner has not switched this server on yet.\n\n' +
-        'Server managers can ask for activation in the dashboard. Once the owner approves it, commands work here.',
+        'Press **Request activation** below and the owner will be told. Once they approve it, every command works here.',
     );
 
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
-      .setStyle(ButtonStyle.Link)
-      .setURL(`${env.dashboardBaseUrl}/g/${guildId}/activation`)
+      .setCustomId('prism:request-activation')
+      .setStyle(ButtonStyle.Primary)
       .setLabel('Request activation'),
   );
 
-  return { embeds: [embed], components: [row], flags: MessageFlags.Ephemeral };
+  // A dashboard link is kept as a second button, but it is no longer the only
+  // way through: a custom domain that is not pointed at the bot yet must not
+  // leave a manager with no way to ask.
+  const links = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setStyle(ButtonStyle.Link)
+      .setURL(`${env.dashboardBaseUrl}/g/${guildId}/activation`)
+      .setLabel('Open dashboard'),
+  );
+
+  return { embeds: [embed], components: [row, links], flags: MessageFlags.Ephemeral };
 }
 
 export async function onInteractionCreate(client, interaction) {
@@ -59,6 +71,14 @@ export async function onInteractionCreate(client, interaction) {
   }
 
   if (interaction.isButton() || interaction.isStringSelectMenu() || interaction.isChannelSelectMenu()) {
+    // The activation request must be handled before the gate below, because the
+    // gate is what shows the button in the first place. Handling it afterwards
+    // would just re-show the same message and never record the request.
+    if (interaction.isButton() && interaction.customId === 'prism:request-activation') {
+      await handleActivationRequest(interaction, client);
+      return;
+    }
+
     if (!owner && interaction.guildId) {
       const config = client.store.getGuild(interaction.guildId);
       if (!licenseState(config).active) {

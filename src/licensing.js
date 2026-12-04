@@ -106,3 +106,16 @@ export function pendingRequestFor(store, guildId) {
 export function isOwner(userId, ownerId) {
   return Boolean(userId && ownerId && String(userId) === String(ownerId));
 }
+
+/**
+ * True when the person who added the bot also runs it.
+ *
+ * Adding your own bot to your own server should not land you on an activation
+ * form asking you to approve yourself. This is deliberately narrow: it needs the
+ * *guild owner* to be the configured bot owner, so a customer's server is still
+ * gated. On a self-hosted copy the buyer sets their own id and their own server
+ * switches on; on the hosted bot only the operator's servers do.
+ */
+export function ownerInstalledGuild(guildOwnerId, ownerId) {
+  return isOwner(guildOwnerId, ownerId);
+}

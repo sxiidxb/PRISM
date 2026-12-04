@@ -588,6 +588,7 @@ export function scanPage({ user, guild, scan, flash }) {
     : '';
 
   const readyCount = plan.filter((entry) => entry.status === 'ready').length;
+  const sync = scan?.autoSync;
 
   return shell({
     title: 'Server scan',
@@ -625,6 +626,23 @@ ${flashHtml(flash)}
   <p class="hint">
     Bots already in this server: ${botChips}
   </p>
+  ${
+    sync && (sync.applied?.length || sync.toggles?.length)
+      ? `<div class="banner ok">
+          <strong>Set up automatically when PRISM joined.</strong>
+          ${
+            sync.bots?.length
+              ? ` Carried over from ${sync.bots.map((bot) => esc(bot)).join(', ')}: `
+              : ' '
+          }
+          ${sync.applied?.length ? `${sync.applied.length} setting(s) filled in` : ''}${
+            sync.applied?.length && sync.toggles?.length ? ' and ' : ''
+          }${sync.toggles?.length ? `${sync.toggles.length} filter(s) switched on` : ''}.
+          Everything below that is still marked <span class="pill warn">Switch it on</span> or
+          <span class="pill warn">Pick a channel</span> was left alone on purpose: it was only a guess.
+        </div>`
+      : ''
+  }
   ${
     plan.length
       ? `<p class="hint">

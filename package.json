@@ -10,7 +10,9 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
-    "deploy-commands": "node scripts/deploy-commands.js"
+    "deploy-commands": "node scripts/deploy-commands.js",
+    "doctor": "node scripts/doctor.mjs",
+    "test": "node scripts/run-tests.mjs"
   },
   "dependencies": {
     "discord.js": "^14.28.1",
