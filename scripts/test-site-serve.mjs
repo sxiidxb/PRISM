@@ -9,7 +9,7 @@
 //
 // Run: node scripts/test-site-serve.mjs
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
@@ -170,6 +170,19 @@ const ok = (label) => {
     assert.ok(resolved.file, `${page} is present and served`);
   }
   ok('every page the site links to is present in the shipped folder');
+
+  // The static copy of the site is what GitHub Pages serves until DNS points at
+  // the bot. On that host nothing answers /dashboard.html, so the file is a plain
+  // explanation with an Add button and the in-Discord activation route. The bot's
+  // own route must still win on this origin - resolveSiteFile above proves that,
+  // and this proves the stub is really there for the other host.
+  const stubPath = path.join(SITE_DIR, 'dashboard.html');
+  assert.ok(existsSync(stubPath), 'the static host has a /dashboard.html to serve');
+  const stub = readFileSync(stubPath, 'utf8');
+  assert.match(stub, /Request activation/, 'it points at the in-Discord way to ask');
+  assert.match(stub, /oauth2\/authorize/, 'and still offers the invite');
+  assert.match(stub, /noindex/, 'it is not something to find in search results');
+  ok('the static dashboard stub explains itself instead of 404ing');
 }
 
 console.log(`\n${passed} checks passed.`);
