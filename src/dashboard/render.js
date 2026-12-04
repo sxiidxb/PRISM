@@ -197,6 +197,7 @@ function nav(guildId, active, { locked = false } = {}) {
         ['website', 'Website posts'],
         ['scheduled', 'Scheduled'],
         ['scan', 'Server scan'],
+        ['rules', 'Rules'],
         ['send', 'Send message'],
         ['logs', 'Logs'],
         ['cases', 'Cases'],
@@ -861,6 +862,147 @@ ${nav(guild.id, 'appeals')}
 <p class="sub">A banned member can ask for the decision to be looked at again from a link in their DM. Approving one lifts the ban.</p>
 ${flashHtml(flash)}
 <div class="card"><div class="scroll"><table><thead><tr><th>#</th><th>When (UTC)</th><th>Account</th><th>Case</th><th>Status</th><th>What they said</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div>`,
+  });
+}
+
+/**
+ * The Rules page.
+ *
+ * The shape of this page is the whole argument for trusting it: every detected
+ * rule is shown as a quote from the server's own rules channel, with what PRISM
+ * would do and an unticked box. Nothing is on until someone ticks it. What could
+ * not be turned into a rule is listed beside it rather than hidden, because a
+ * page that only showed successes would read as "PRISM follows all your rules",
+ * which is not true.
+ */
+export function rulesPage({
+  user,
+  guild,
+  config,
+  channels = [],
+  roles = [],
+  rules = null,
+  changed = false,
+  readError = null,
+  flash = null,
+}) {
+  const stored = rules ?? config.rules ?? {};
+  const detected = stored.detected ?? [];
+  const confirmedIds = new Set((stored.confirmed ?? []).map((entry) => entry.id));
+  const unread = stored.unread ?? [];
+  const leave = stored.leaveForResources ?? {};
+  const selectedRoles = new Set(leave.roleIds ?? []);
+
+  const channelOptions = channels
+    .map(
+      (channel) =>
+        `<option value="${esc(channel.id)}"${stored.channelId === channel.id ? ' selected' : ''}>#${esc(channel.name)}</option>`,
+    )
+    .join('');
+
+  const ruleRows = detected.length
+    ? detected
+        .map((entry) => {
+          const on = confirmedIds.has(entry.id) || entry.confirmed;
+          return `<tr>
+        <td><input type="checkbox" name="rule" value="${esc(entry.id)}"${on ? ' checked' : ''}${entry.manualOnly ? '' : ''}></td>
+        <td>
+          <strong>${esc(entry.title)}</strong>
+          ${entry.manualOnly ? '<span class="pill warn">Staff only</span>' : ''}
+          ${!entry.confident ? '<span class="pill">Low confidence</span>' : ''}
+          <div class="muted" style="margin-top:4px">"${esc(entry.quote)}"</div>
+        </td>
+        <td>${esc(entry.effect)}</td>
+      </tr>`;
+        })
+        .join('')
+    : '<tr><td colspan="3" class="muted">Nothing read yet. Pick the rules channel and press Read.</td></tr>';
+
+  const unreadList = unread.length
+    ? `<div class="card" style="margin-top:16px">
+        <h2 style="margin-top:0">Read, but not enforceable</h2>
+        <p class="sub">These lines are in your rules. PRISM cannot act on them automatically, so they stay yours to enforce by hand.</p>
+        <ul class="muted" style="margin:0;padding-left:20px">${unread
+          .slice(0, 20)
+          .map((entry) => `<li>"${esc(entry.quote)}"</li>`)
+          .join('')}</ul>
+      </div>`
+    : '';
+
+  const roleChecks = roles.length
+    ? roles
+        .map(
+          (role) => `<label class="checkline" style="display:flex;gap:8px;align-items:center;margin:0 0 6px">
+          <input type="checkbox" name="resourceRole" value="${esc(role.id)}"${selectedRoles.has(role.id) ? ' checked' : ''}>
+          <span>${esc(role.name)}</span>
+        </label>`,
+        )
+        .join('')
+    : '<p class="muted">This server has no roles PRISM can name. Create the resources roles first.</p>';
+
+  return shell({
+    title: 'Rules',
+    user,
+    body: `
+${nav(guild.id, 'rules')}
+<h1>Server rules</h1>
+<p class="sub">PRISM reads your rules channel and turns the parts it can enforce into real checks. You confirm every one; nothing acts until you do.</p>
+${flashHtml(flash)}
+${changed ? '<div class="banner warn">Your rules channel has changed since you confirmed these. Read it again and re-confirm before the old text keeps acting.</div>' : ''}
+${readError ? `<div class="banner bad">${esc(readError)}</div>` : ''}
+
+<section class="form">
+  <h2 style="margin-top:0">1. Read the rules</h2>
+  <form method="post" action="/g/${guild.id}/rules/read">
+    <input type="hidden" name="_csrf" value="{{CSRF}}">
+    <label class="field">
+      <span>Which channel holds the rules?</span>
+      <select name="channelId">
+        <option value="">Pick automatically</option>
+        ${channelOptions}
+      </select>
+      <span class="muted">PRISM looks for #rules first. Reading never changes anything on its own.</span>
+    </label>
+    <button class="btn" type="submit">Read the rules</button>
+  </form>
+  ${
+    stored.readAt
+      ? `<p class="muted" style="margin:14px 0 0;font-size:13px">Last read ${new Date(stored.readAt).toLocaleString()}${stored.channelId ? ` from <code>${esc(stored.channelId)}</code>` : ''}.</p>`
+      : ''
+  }
+</section>
+
+<section class="form">
+  <h2 style="margin-top:0">2. Confirm what PRISM should enforce</h2>
+  <form method="post" action="/g/${guild.id}/rules/save">
+    <input type="hidden" name="_csrf" value="{{CSRF}}">
+    <div class="card" style="padding:0">
+      <div class="scroll"><table><thead><tr><th style="width:44px">On</th><th>Rule in your own words</th><th>What PRISM does</th></tr></thead>
+      <tbody>${ruleRows}</tbody></table></div>
+    </div>
+    <p class="muted" style="font-size:13px">A rule changes only detection. What happens to someone is still set on the Moderation page.</p>
+
+    <h2 style="margin-top:26px">3. Leaving for the resources</h2>
+    <p class="sub" style="margin-top:0">If a member takes one of these roles and then leaves, they are banned and cannot rejoin. Pick only the roles that hand out the thing you do not want people grabbing and running with.</p>
+    <div class="card">${roleChecks}</div>
+    <label class="checkline" style="display:flex;gap:8px;align-items:center;margin:14px 0">
+      <input type="checkbox" name="leaveEnabled"${leave.enabled ? ' checked' : ''}>
+      <span>Ban members who leave while holding a role ticked above</span>
+    </label>
+    <label class="field">
+      <span>What the banned member is told</span>
+      <textarea name="leaveNotice" rows="4" maxlength="1500" placeholder="${esc(
+        'You were banned from {server} because you left while holding {role}. If this is a mistake, use the appeal link in this message.',
+      )}">${esc(leave.notice ?? '')}</textarea>
+      <span class="muted">Leave empty to use the default. <code>{server}</code> and <code>{role}</code> are filled in. Every ban carries an appeal link automatically.</span>
+    </label>
+
+    <p class="muted" style="font-size:13px">This catches anyone who leaves while holding one of those roles, including someone who simply drifted away. It is reversible from Appeals, and every case records the role they held.</p>
+    <button class="btn" type="submit">Save these rules</button>
+  </form>
+</section>
+
+${unreadList}`,
   });
 }
 

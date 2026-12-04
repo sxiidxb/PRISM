@@ -6,6 +6,7 @@ import { applyTemplate } from '../services/templates.js';
 import { accountAgeDays, discordTimestamp } from '../util/format.js';
 import { licenseState } from '../licensing.js';
 import { runJoinAutomations } from '../automation/message.js';
+import { shouldRefuseRejoin } from '../services/rejoin.js';
 import { error } from '../util/log.js';
 
 const WELCOME_COLOR = 0x22c55e;
@@ -16,6 +17,25 @@ export async function onGuildMemberAdd(client, member) {
 
   // A server the owner has not switched on does nothing to new members.
   if (!licenseState(config).active) return;
+
+  // Before anything is granted: an account under a "left for resources" case is
+  // removed again. A ban normally makes this impossible, so reaching it means
+  // the ban was manually lifted or failed; either way the rule still stands.
+  const rejoinBlock = shouldRefuseRejoin(config, member.id, client.store, guild.id);
+  if (rejoinBlock) {
+    await member
+      .send({
+        content:
+          `You cannot rejoin **${guild.name}**: you were removed under its resources rule ` +
+          `(case #${rejoinBlock.id}). If you think that is wrong, ask the staff to look at the case.`,
+        allowedMentions: { parse: [] },
+      })
+      .catch(() => {});
+    await guild.members
+      .ban(member.id, { reason: `PRISM: rejoined after leave-for-resources case #${rejoinBlock.id}` })
+      .catch((err) => error(`Could not re-ban ${member.id} in ${guild.id}`, err.message ?? err));
+    return;
+  }
 
   // Anti-raid and the young-account filter run before anything is granted.
   const removed = await runJoinAutomations(client, member, config).catch(() => false);

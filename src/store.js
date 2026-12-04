@@ -133,6 +133,35 @@ export const DEFAULT_GUILD_CONFIG = Object.freeze({
     message: 'Press the button below to get access to the server.',
   },
 
+  // Rules read from the server's own rules channel, and the parts of them PRISM
+  // can enforce. `detected` is what was extracted; `confirmed` is what the owner
+  // agreed to. Only `confirmed` entries and the toggles below ever act.
+  rules: {
+    // Where the rules were read from, and a fingerprint of the text at the time,
+    // so an edit can be noticed instead of silently enforcing stale text.
+    channelId: null,
+    fingerprint: null,
+    readAt: null,
+    detected: [],
+    unread: [],
+    confirmed: [],
+    // Reconciled against the guild's own categories: only these can raise a case.
+    enforce: {
+      spam: true,
+      invites: true,
+      nsfw: true,
+      usernameShield: true,
+    },
+    // The rule the owner asked for: leave for the resources, lose access.
+    leaveForResources: {
+      enabled: false,
+      roleIds: [],
+      // Also refuse a rejoin if the ban was somehow not applied.
+      enforceRejoin: true,
+      notice: '',
+    },
+  },
+
   tickets: { staffRoleId: null, categoryId: null, logChannelId: null, counter: 0 },
 
   // Which message is the current sticky, per channel. Persisted so a restart

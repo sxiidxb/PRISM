@@ -808,7 +808,7 @@ export function startDashboard(client) {
     // anywhere. A path is not a URL, but a whitelist costs nothing.
     const pages = new Set([
       'activation', 'moderation', 'username', 'community', 'automations',
-      'modmail', 'website', 'scheduled', 'scan', 'send', 'logs', 'cases', 'appeals',
+      'modmail', 'website', 'scheduled', 'scan', 'send', 'logs', 'cases', 'appeals', 'rules',
     ]);
     if (!/^\d{17,20}$/.test(guildId) || !pages.has(page)) return res.redirect('/guilds');
     return res.redirect(`/g/${guildId}/${page}`);
@@ -1619,6 +1619,132 @@ export function startDashboard(client) {
     } catch (err) {
       res.redirect(`/g/${req.guild.id}/send?err=${encodeURIComponent(err.message)}`);
     }
+  });
+
+  // ---- Rules ---------------------------------------------------------------
+  //
+  // Reading is a preview: it stores what was extracted so the page can show it,
+  // but `applyRules` is not called, so no behaviour changes. Saving is the point
+  // where the owner has read the quotes and ticked the boxes.
+  app.get('/g/:id/rules', requireSession, requireGuild, requireLicense, async (req, res) => {
+    const { rulesChanged } = await import('../services/rules.js');
+    const config = req.config;
+
+    const textChannels = [...req.guild.channels.cache.values()]
+      .filter((channel) => channel.isTextBased?.() && !channel.isVoiceBased?.())
+      .sort((a, b) => (a.rawPosition ?? 0) - (b.rawPosition ?? 0))
+      .map((channel) => ({ id: channel.id, name: channel.name }));
+
+    const roles = [...req.guild.roles.cache.values()]
+      .filter((role) => !role.managed && role.id !== req.guild.id)
+      .sort((a, b) => (b.position ?? 0) - (a.position ?? 0))
+      .map((role) => ({ id: role.id, name: role.name }));
+
+    res.send(render(
+      view.rulesPage({
+        user: req.session,
+        guild: req.guild,
+        config,
+        channels: textChannels,
+        roles,
+        rules: config.rules,
+        // Only meaningful once something was confirmed; an unread channel is not
+        // "changed", it is just unread.
+        changed: Boolean(config.rules?.fingerprint) && req.query.stale === '1',
+        readError: typeof req.query.err === 'string' ? req.query.err : null,
+        flash: flashOf(req),
+      }), req),
+    );
+  });
+
+  app.post('/g/:id/rules/read', requireSession, requireGuild, requireLicense, async (req, res) => {
+    const { guessRulesChannel, readRulesChannel, extractRules, rulesFingerprint } = await import('../services/rules.js');
+    const back = (query) => res.redirect(`/g/${req.guild.id}/rules?${query}`);
+
+    let channel = null;
+    const chosen = str(req.body, 'channelId');
+    if (chosen) {
+      channel = req.guild.channels.cache.get(chosen) ?? null;
+      if (!channel?.isTextBased?.()) {
+        return back(`err=${encodeURIComponent('That channel cannot be read.')}`);
+      }
+    } else {
+      const guessed = guessRulesChannel(req.guild);
+      channel = guessed.channel;
+      if (!channel) {
+        return back(
+          `err=${encodeURIComponent('No rules channel found by name. Pick one above and press Read again.')}`,
+        );
+      }
+    }
+
+    const read = await readRulesChannel(channel);
+    if (read.error) return back(`err=${encodeURIComponent(read.error)}`);
+
+    const extracted = extractRules(read.text);
+    const config = req.config;
+    const changed = Boolean(config.rules?.fingerprint) && config.rules.fingerprint !== rulesFingerprint(read.text);
+
+    // Preview only: store what was read so the page has something to show, but
+    // keep `confirmed` exactly as the owner left it. Reading must never change
+    // what is enforced.
+    config.rules.channelId = channel.id;
+    config.rules.detected = extracted.detected;
+    config.rules.unread = extracted.unread;
+    config.rules.readAt = Date.now();
+    client.store.touchGuild(req.guild.id);
+
+    const found = extracted.detected.length;
+    const note =
+      `${found} enforceable rule${found === 1 ? '' : 's'} found in #${channel.name}` +
+      (changed ? '. Your rules changed, so confirm them again.' : '.');
+    return back(`${changed ? 'stale=1&' : ''}ok=${encodeURIComponent(note)}`);
+  });
+
+  app.post('/g/:id/rules/save', requireSession, requireGuild, requireLicense, async (req, res) => {
+    const { applyRules, readRulesChannel } = await import('../services/rules.js');
+    const back = (query) => res.redirect(`/g/${req.guild.id}/rules?${query}`);
+
+    const config = req.config;
+    const channelId = config.rules?.channelId ?? null;
+    const channel = channelId ? req.guild.channels.cache.get(channelId) : null;
+    if (!channel?.isTextBased?.()) {
+      return back(`err=${encodeURIComponent('Read the rules channel first, so there is something to confirm.')}`);
+    }
+
+    // Re-read rather than trusting a hidden field: the text that gets a
+    // fingerprint must be the text that is stored, or "changed" would be wrong.
+    const read = await readRulesChannel(channel);
+    if (read.error) return back(`err=${encodeURIComponent(read.error)}`);
+
+    const asArray = (value) => (Array.isArray(value) ? value : value ? [value] : []);
+    const confirmedIds = asArray(req.body?.rule).map(String);
+    const roleIds = asArray(req.body?.resourceRole).map(String).filter((id) => req.guild.roles.cache.has(id));
+
+    const rules = applyRules(client.store, req.guild.id, {
+      text: read.text,
+      channelId: channel.id,
+      confirmedIds,
+      leaveForResources: {
+        enabled: req.body?.leaveEnabled === 'on',
+        roleIds,
+        notice: str(req.body, 'leaveNotice') || '',
+      },
+    });
+
+    client.store.addAudit({
+      guildId: req.guild.id,
+      actorId: req.session.userId,
+      actorTag: req.session.username,
+      action: 'rules-save',
+      detail: `${rules.confirmed.length} rule(s) confirmed; leave-for-resources ${rules.leaveForResources.enabled ? 'on' : 'off'}`,
+    });
+
+    const warn =
+      rules.leaveForResources.enabled && !rules.leaveForResources.roleIds.length
+        ? ' The leave rule is on but no roles are ticked, so it will not act yet.'
+        : '';
+    return back(`ok=${encodeURIComponent(`Saved.${warn}`)}`);
   });
 
   // Cases are the server's own records, not a feature surface, and the privacy
