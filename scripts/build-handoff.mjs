@@ -205,8 +205,15 @@ existing deployment.
 npm install
 cp .env.example .env
 # fill in DISCORD_TOKEN, CLIENT_ID and OWNER_DISCORD_ID
+npm run doctor
 npm start
 \`\`\`
+
+\`npm run doctor\` checks the whole install before you start it, and says what is
+wrong in the order things break: the token, whether \`CLIENT_ID\` matches it (a
+mismatch registers commands on the wrong application, where they silently never
+appear), the two privileged intents, whether any commands are registered, and
+whether the dashboard answers. It prints no secrets.
 
 The dashboard starts too, on \`DASHBOARD_HOST:DASHBOARD_PORT\`. It stays off if
 \`DISCORD_CLIENT_SECRET\` is empty, which is fine for a first run.
@@ -240,29 +247,34 @@ editing to run; everything is configured through \`.env\`.
 
 ## First run
 
-A server is **inactive** until the owner activates it. That is deliberate: adding
-the bot does nothing until somebody approves it.
+A server you own is switched on the moment you add the bot, because the server's
+owner is the account in \`OWNER_DISCORD_ID\`. You do not have to approve yourself.
 
-1. Invite the bot to a server you own.
-2. Open the dashboard and sign in with the account whose ID is in
-   \`OWNER_DISCORD_ID\`.
-3. The server appears in \`/guilds\` with a lock on it.
-4. Approve it. Every feature page then opens.
+Anyone else's server is different, on purpose: it is set up but stays switched off
+until you approve it, so the bot cannot act on a community that has not agreed to
+it.
+
+1. Invite the bot to a server you own. It is active immediately, and the join scan
+   fills in what it can find.
+2. If the server already runs another bot, its safe half is carried across: a
+   channel or role the scan found with high confidence, and the filters that bot
+   actually ran. Anything it only guessed at is left for you, with a reason on the
+   Server scan page.
+3. For someone else's server, they press **Request activation** in Discord, or
+   ask from the dashboard. Approve it in \`/admin\`. Every feature page then opens.
 
 To make yourself the owner, put **your own** Discord user ID in
-\`OWNER_DISCORD_ID\`. If you leave it empty nobody is an owner and no server can be
-activated.
+\`OWNER_DISCORD_ID\`. If you leave it empty nobody is an owner, no server can be
+activated, and the bot will reply to commands but never act on a message.
 
 ## Checks
 
 \`\`\`sh
-node scripts/test-runtime.mjs
-node scripts/test-enforcement.mjs
-node scripts/test-scanner.mjs
-node scripts/test-dashboard.mjs
+npm test
 \`\`\`
 
-They run against a temporary data folder and never touch a live server.
+That discovers and runs every suite. They run against a temporary data folder and
+never touch a live server.
 
 ## Things you are taking on
 
@@ -276,6 +288,26 @@ This is a moderation bot with real powers. Before you point it at a community:
   privacy policy; \`docs/\` describes every field it keeps.
 - Nothing here is a hosted service. Storage is a JSON file under \`DATA_DIR\`
   unless you set \`DATABASE_URL\` to a PostgreSQL database you control. Back it up.
+
+## If nothing happens in Discord
+
+The order to check, which is also the order \`npm run doctor\` reports:
+
+1. **No slash commands at all.** They are registered at startup and by
+   \`npm run deploy-commands\`. Without either, \`/prism\` lists only other bots'
+   commands.
+2. **\`CLIENT_ID\` does not match the token.** Discord accepts the registration and
+   returns success, but the commands belong to that other application. The bot now
+   registers against the token's application and warns when the two disagree.
+3. **The two privileged intents are off.** Without Message Content nothing is
+   scanned; without Server Members the join gate cannot see anyone.
+4. **\`OWNER_DISCORD_ID\` is empty.** Then nobody is an owner, no server can be
+   activated, and the bot answers commands but never acts on a message.
+5. **The server is someone else's and has not been approved yet.** That is the
+   consent gate, not a fault. They press **Request activation** in Discord.
+
+Global commands can take up to an hour to appear. Set \`GUILD_ID\` while testing and
+they appear in that server immediately.
 
 ## Not included
 
