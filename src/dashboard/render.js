@@ -117,6 +117,11 @@ td.nowrap,td code,th.nowrap{white-space:nowrap}
 .admin-actions form{display:flex;gap:6px;align-items:center;margin:0}
 .admin-actions input[type=number]{width:74px;padding:6px 8px;border-radius:8px}
 .admin-actions .btn{padding:7px 12px;font-size:13px}
+/* Two decisions side by side. The cell is often narrow, so the row is told not
+   to wrap; the buttons keep their own text and stay one click each. */
+.row-actions{display:flex;flex-wrap:nowrap;gap:6px;align-items:center}
+.row-actions form{display:flex;margin:0}
+.row-actions .btn{white-space:nowrap}
 @media (max-width:720px){.admin-actions{flex-direction:column;align-items:stretch}}
 footer{color:var(--muted);font-size:12px;text-align:center;padding:0 0 30px}
 @media (max-width:600px){main{padding:22px 14px 48px}.hero{padding:24px}}
@@ -195,6 +200,7 @@ function nav(guildId, active, { locked = false } = {}) {
         ['send', 'Send message'],
         ['logs', 'Logs'],
         ['cases', 'Cases'],
+        ['appeals', 'Appeals'],
       ];
   return `<nav class="tabs">${tabs
     .map(
@@ -804,6 +810,57 @@ ${nav(guild.id, 'cases')}
 ${flashHtml(flash)}
 <div style="display:flex;gap:8px;margin-bottom:14px">${filters}</div>
 <div class="card"><div class="scroll"><table><thead><tr><th>#</th><th>When (UTC)</th><th>Type</th><th>User</th><th>Severity</th><th>Action</th><th>Reason</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div>`,
+  });
+}
+
+export function appealsPage({ user, guild, appeals, flash }) {
+  const rows = appeals.length
+    ? appeals
+        .map((appeal) => {
+          const when = new Date(appeal.createdAt).toISOString().replace('T', ' ').slice(0, 16);
+          const status =
+            appeal.status === 'pending'
+              ? '<span class="pill warn">Waiting</span>'
+              : appeal.status === 'approved'
+                ? '<span class="pill on">Accepted</span>'
+                : '<span class="pill">Kept</span>';
+
+          const controls =
+            appeal.status === 'pending'
+              ? `<div class="row-actions">
+                  <form method="post" action="/g/${guild.id}/appeals/${appeal.id}/approve">
+                    <input type="hidden" name="_csrf" value="{{CSRF}}">
+                    <button class="btn small" type="submit">Lift the ban</button></form>
+                  <form method="post" action="/g/${guild.id}/appeals/${appeal.id}/deny">
+                    <input type="hidden" name="_csrf" value="{{CSRF}}">
+                    <button class="btn secondary small" type="submit">Keep it</button></form>
+                 </div>`
+              : appeal.reviewedBy
+                ? `<span class="muted">by ${esc(String(appeal.reviewedBy))}</span>`
+                : '';
+
+          return `<tr>
+        <td>#${appeal.id}</td>
+        <td class="muted">${when}</td>
+        <td><code>${esc(appeal.userId)}</code><br><span class="muted">${esc(appeal.userTag ?? '')}</span></td>
+        <td>#${appeal.caseId}</td>
+        <td>${status}</td>
+        <td>${esc(String(appeal.message ?? '').slice(0, 180)) || '<span class="muted">No text yet</span>'}</td>
+        <td>${controls}</td>
+      </tr>`;
+        })
+        .join('')
+    : '<tr><td colspan="7" class="muted">No appeals yet. A banned member gets a link by DM.</td></tr>';
+
+  return shell({
+    title: 'Appeals',
+    user,
+    body: `
+${nav(guild.id, 'appeals')}
+<h1>Ban appeals</h1>
+<p class="sub">A banned member can ask for the decision to be looked at again from a link in their DM. Approving one lifts the ban.</p>
+${flashHtml(flash)}
+<div class="card"><div class="scroll"><table><thead><tr><th>#</th><th>When (UTC)</th><th>Account</th><th>Case</th><th>Status</th><th>What they said</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div>`,
   });
 }
 

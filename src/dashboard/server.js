@@ -22,9 +22,14 @@ import { sendVerifyPanel } from '../services/verification.js';
 import { notifyOwnerOfRequest } from '../services/ownerNotify.js';
 import { scanName } from '../detection/username.js';
 import { error, log, warn } from '../util/log.js';
+import { truncate } from '../util/format.js';
 import { applyForm as applyAutomationForm } from '../automation/config.js';
 import { pollGuildFeed, publishPost } from '../services/websiteFeed.js';
 import { MessageError, sendToChannel } from '../services/messages.js';
+import * as renderAppeal from './renderAppeal.js';
+import { appealIsOpen, postAppealToModmail } from '../services/appeals.js';
+import { modmailStaffChannel } from '../services/modmail.js';
+import { resolveLogChannel } from '../moderation/enforce.js';
 import * as featureView from './renderFeatures.js';
 import * as scannerModule from '../services/scanner.js';
 
@@ -274,6 +279,120 @@ export function startDashboard(client) {
     req.session = session;
     req.sessionId = sid;
     next();
+  });
+
+  // ---- Ban appeals
+  //
+  // Registered before the CSRF middleware on purpose. The person opening these is
+  // banned from the server, so they have no session and no CSRF token; the token
+  // in the URL is the credential. Everything written here is scoped to the one
+  // case that token names, and the form can only add a message to an existing
+  // appeal, so there is nothing a cross-site post could usefully forge.
+  app.get('/appeal/:token', async (req, res) => {
+    const token = String(req.params.token ?? '');
+    if (!/^[a-f0-9]{48}$/.test(token)) {
+      return res.status(404).send(renderAppeal.appealGonePage('That link is not one PRISM made.'));
+    }
+
+    const appeal = client.store.findAppealByToken(token);
+    if (!appeal) {
+      return res.status(404).send(renderAppeal.appealGonePage('That link is not recognised. It may have been replaced by a newer one.'));
+    }
+
+    const caseEntry = client.store.getCase(appeal.guildId, appeal.caseId) ?? null;
+    const guild = client.guilds.cache.get(appeal.guildId) ?? null;
+
+    if (appeal.status !== 'pending') {
+      return res.send(
+        renderAppeal.appealPage({
+          appeal,
+          caseEntry: caseEntry ?? { id: appeal.caseId, label: 'Server rules' },
+          guildName: guild?.name ?? 'the server',
+          alreadyResolved: appeal.status === 'approved' ? 'approved' : 'denied',
+        }),
+      );
+    }
+
+    if (!appealIsOpen(appeal)) {
+      return res
+        .status(410)
+        .send(renderAppeal.appealGonePage('That link has expired. Contact the server staff if you still want to appeal.'));
+    }
+
+    res.send(
+      renderAppeal.appealPage({
+        appeal,
+        caseEntry: caseEntry ?? { id: appeal.caseId, label: 'Server rules' },
+        guildName: guild?.name ?? 'the server',
+      }),
+    );
+  });
+
+  app.post('/appeal/:token', async (req, res) => {
+    const token = String(req.params.token ?? '');
+    const appeal = client.store.findAppealByToken(token);
+    if (!appeal || !appealIsOpen(appeal)) {
+      return res.status(404).send(renderAppeal.appealGonePage('That link is no longer usable.'));
+    }
+    if (appeal.status !== 'pending' || appeal.message) {
+      return res.send(
+        renderAppeal.appealPage({
+          appeal,
+          caseEntry: client.store.getCase(appeal.guildId, appeal.caseId) ?? { id: appeal.caseId, label: 'Server rules' },
+          guildName: client.guilds.cache.get(appeal.guildId)?.name ?? 'the server',
+          alreadyResolved: appeal.status === 'pending' ? null : appeal.status === 'approved' ? 'approved' : 'denied',
+          error: appeal.status === 'pending' ? 'You have already sent this appeal. It is waiting for a person to read it.' : null,
+          flash: appeal.status === 'pending' ? 'Your appeal has been sent.' : null,
+        }),
+      );
+    }
+
+    const message = truncate(String(req.body?.message ?? '').trim(), 1500);
+    if (message.length < 10) {
+      return res.send(
+        renderAppeal.appealPage({
+          appeal,
+          caseEntry: client.store.getCase(appeal.guildId, appeal.caseId) ?? { id: appeal.caseId, label: 'Server rules' },
+          guildName: client.guilds.cache.get(appeal.guildId)?.name ?? 'the server',
+          error: 'Add a sentence or two about what happened, so a person has something to judge.',
+        }),
+      );
+    }
+
+    client.store.setAppealMessage(appeal.id, message);
+
+    // The staff channel is where staff already work, so the appeal goes there
+    // rather than to a queue nobody opens.
+    const guild = client.guilds.cache.get(appeal.guildId);
+    const config = client.store.getGuild(appeal.guildId);
+    const staffChannel = guild ? modmailStaffChannel(client, guild, config) : null;
+    const caseEntry = client.store.getCase(appeal.guildId, appeal.caseId) ?? null;
+    let user = null;
+    try {
+      user = await client.users.fetch(appeal.userId);
+    } catch {
+      user = null;
+    }
+
+    if (staffChannel) {
+      await postAppealToModmail({ channel: staffChannel, appeal, caseEntry, user });
+    } else {
+      // No ModMail inbox: fall back to the moderation log so the appeal is not
+      // lost. A case that nobody can see is the thing this whole feature exists
+      // to avoid.
+      const logChannel = guild ? await resolveLogChannel(guild, config) : null;
+      if (logChannel) await postAppealToModmail({ channel: logChannel, appeal, caseEntry, user });
+      else warn(`Appeal #${appeal.id} has nowhere to go: no ModMail inbox and no log channel in ${appeal.guildId}.`);
+    }
+
+    res.send(
+      renderAppeal.appealPage({
+        appeal,
+        caseEntry: caseEntry ?? { id: appeal.caseId, label: 'Server rules' },
+        guildName: guild?.name ?? 'the server',
+        flash: 'Your appeal has been sent. A person will read it; there is nothing else to do.',
+      }),
+    );
   });
 
   // ---- CSRF for mutations
@@ -689,7 +808,7 @@ export function startDashboard(client) {
     // anywhere. A path is not a URL, but a whitelist costs nothing.
     const pages = new Set([
       'activation', 'moderation', 'username', 'community', 'automations',
-      'modmail', 'website', 'scheduled', 'scan', 'send', 'logs', 'cases',
+      'modmail', 'website', 'scheduled', 'scan', 'send', 'logs', 'cases', 'appeals',
     ]);
     if (!/^\d{17,20}$/.test(guildId) || !pages.has(page)) return res.redirect('/guilds');
     return res.redirect(`/g/${guildId}/${page}`);
@@ -1407,8 +1526,61 @@ export function startDashboard(client) {
     client.store.updateGiveaway(giveaway.id, { endsAt: Date.now() - 1 });
     const { runDueGiveaways } = await import('../services/scheduler.js');
     await runDueGiveaways(client);
-    return res.redirect(`/g/${req.guild.id}/scheduled?ok=${encodeURIComponent('Giveaway drawn.')}`);
+    return res.redirect(`/g/${req.guild.id}/scheduled?ok=${encodeURIComponent('Wheel drawn. The result is hidden until you announce it.')}`);
   });
+
+  /**
+   * Announce or keep hidden a wheel that has already been drawn.
+   *
+   * The same two decisions the host has in Discord, for the case where the host
+   * is the person reading this page - usually the owner, checking a giveaway that
+   * ended overnight. Both routes are idempotent: deciding twice is refused with a
+   * message rather than flipping the state back.
+   */
+  const decideWheelRoute = (decision) => async (req, res) => {
+    const giveaway = client.store.findGiveaway(Number(req.params.giveawayId));
+    const back = (query) => res.redirect(`/g/${req.guild.id}/scheduled?${query}`);
+
+    if (!giveaway || giveaway.guildId !== req.guild.id) {
+      return back(`err=${encodeURIComponent('That giveaway no longer exists.')}`);
+    }
+    if (!giveaway.wheel || giveaway.wheel.state !== 'drawn') {
+      return back(`err=${encodeURIComponent('That draw has already been decided.')}`);
+    }
+
+    const revealed = decision === 'reveal';
+    const now = Date.now();
+    client.store.updateGiveaway(giveaway.id, {
+      wheel: {
+        ...giveaway.wheel,
+        state: revealed ? 'revealed' : 'hidden',
+        drawnBy: req.session.userId,
+        decidedAt: now,
+        revealedAt: revealed ? now : null,
+      },
+    });
+
+    // Repost to Discord so the channel matches what this page now says.
+    const { publishWheelDecision } = await import('../services/scheduler.js');
+    await publishWheelDecision(client, client.store.findGiveaway(giveaway.id)).catch(() => {});
+
+    client.store.addAudit({
+      guildId: giveaway.guildId,
+      actorId: req.session.userId,
+      actorTag: req.session.username,
+      action: revealed ? 'giveaway-reveal' : 'giveaway-hide',
+      detail: `Wheel for giveaway #${giveaway.id} (${giveaway.prize}) — ${revealed ? 'announced' : 'kept hidden'}`,
+    });
+
+    return back(
+      `ok=${encodeURIComponent(
+        revealed ? 'The winner has been announced in the channel.' : 'The result stays hidden.',
+      )}`,
+    );
+  };
+
+  app.post('/g/:id/giveaways/:giveawayId/reveal', requireSession, requireGuild, requireLicense, decideWheelRoute('reveal'));
+  app.post('/g/:id/giveaways/:giveawayId/hide', requireSession, requireGuild, requireLicense, decideWheelRoute('hide'));
 
   app.get('/g/:id/send', requireSession, requireGuild, requireLicense, (req, res) => {
     res.send(render(
@@ -1469,6 +1641,71 @@ export function startDashboard(client) {
       }), req),
     );
   });
+
+  app.get('/g/:id/appeals', requireSession, requireGuild, requireLicense, (req, res) => {
+    res.send(render(
+      view.appealsPage({
+        user: req.session,
+        guild: req.guild,
+        appeals: client.store.listAppeals(req.guild.id, { limit: 100 }),
+        flash: flashOf(req),
+      }), req),
+    );
+  });
+
+  /**
+   * Decide an appeal from the dashboard.
+   *
+   * Same work as the Discord buttons, and the same guard: only a manager. The
+   * unban is attempted before the row is marked resolved, so a refusal from
+   * Discord shows up as an error on this page instead of a silent "approved".
+   */
+  const decideAppealRoute = (decision) => async (req, res) => {
+    const appeal = client.store.findAppeal(Number(req.params.appealId));
+    const back = (query) => res.redirect(`/g/${req.guild.id}/appeals?${query}`);
+
+    if (!appeal || appeal.guildId !== req.guild.id) {
+      return back(`err=${encodeURIComponent('That appeal no longer exists.')}`);
+    }
+    if (appeal.status !== 'pending') {
+      return back(`err=${encodeURIComponent('That appeal has already been decided.')}`);
+    }
+
+    let outcome = { ok: true };
+    if (decision === 'approve') {
+      const { unbanForAppeal } = await import('../services/appeals.js');
+      outcome = await unbanForAppeal({ guild: req.guild, appeal });
+      if (!outcome.ok) {
+        return back(`err=${encodeURIComponent(`Discord refused the unban: ${outcome.error}`)}`);
+      }
+    }
+
+    client.store.resolveAppeal(appeal.id, {
+      decision,
+      by: req.session.userId,
+      byTag: req.session.username,
+    });
+
+    client.store.addAudit({
+      guildId: req.guild.id,
+      actorId: req.session.userId,
+      actorTag: req.session.username,
+      action: decision === 'approve' ? 'appeal-approve' : 'appeal-deny',
+      detail: `Appeal #${appeal.id} for case #${appeal.caseId}`,
+    });
+
+    const { notifyAppealDecision } = await import('../services/appeals.js');
+    await notifyAppealDecision({ client, appeal, decision }).catch(() => {});
+
+    return back(
+      `ok=${encodeURIComponent(
+        decision === 'approve' ? 'The ban has been lifted and the person has been told.' : 'The ban stays and the person has been told.',
+      )}`,
+    );
+  };
+
+  app.post('/g/:id/appeals/:appealId/approve', requireSession, requireGuild, requireLicense, decideAppealRoute('approve'));
+  app.post('/g/:id/appeals/:appealId/deny', requireSession, requireGuild, requireLicense, decideAppealRoute('deny'));
 
   app.post('/g/:id/cases/:caseId/delete', requireSession, requireGuild, (req, res) => {
     // Deleting a record is a privacy right, so it is not gated behind a licence.

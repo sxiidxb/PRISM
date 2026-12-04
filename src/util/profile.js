@@ -5,14 +5,32 @@
  * message: an avatar, a banner, a display name, a creation date. Nothing is
  * fetched and nothing is stored.
  *
- * This exists for one decision only: after a repeat offence, the owner's rule is
- * "young account gets kicked; a young throwaway account gets banned". A
- * throwaway is one that has never been set up - no picture, a random handle -
- * which is what spam and raid accounts look like.
+ * This exists for two decisions:
+ *   1. After a repeat offence, "young account gets kicked; a young throwaway
+ *      account gets banned". A throwaway is one that has never been set up.
+ *   2. Whether an avatar looks like stock art shared by a batch of accounts.
+ *
+ * There is no image analysis here, and there cannot be. A Discord avatar URL is
+ * served by Discord's CDN and is an opaque hash; nothing in it says what the
+ * picture is. What can be known without downloading anything is whether the
+ * avatar hash is *identical* to another account's, and whether the picture is
+ * one of the handful Discord hands out by default.
  */
 
 /** Auto-generated handles look like `quiet_wolf_4812` or `xX_darkfire_Xx`. */
 const RANDOM_HANDLE = /^[a-z]+[._-]?[a-z]*\d{3,}$/i;
+
+/**
+ * Is this avatar one the person never chose?
+ *
+ * Discord does not expose default art as a hash: an account without a picture
+ * has `avatar: null` and the CDN generates a coloured placeholder. So "stock"
+ * here can only mean "not set". Detecting a *shared* picture is a different
+ * question, and it is answered by comparing hashes in the store, not here.
+ */
+export function isStockAvatar(user) {
+  return !user?.avatar;
+}
 
 /**
  * Is this a throwaway profile?
@@ -44,6 +62,31 @@ export function checkProfile(user) {
   const bare = !hasAvatar && (hasBanner === false || randomHandle || reasons.length >= 2);
 
   return { bare, reasons };
+}
+
+/**
+ * A second, gentler check aimed at spam batches rather than at quiet members.
+ *
+ * A ring of spam accounts is usually created together and given the *same*
+ * picture - the seller's advert, a stock photo, a logo. One account with that
+ * picture says nothing; several arriving close together is the signal. This
+ * function only reports what it was given and lets the caller decide, because
+ * the "several" part lives in the store, not here.
+ *
+ * @param {object} user
+ * @returns {{ avatarHash: string|null, stock: boolean, label: string|null }}
+ */
+export function profilePictureSignal(user) {
+  if (!user) return { avatarHash: null, stock: false, label: null };
+  const hash = user.avatar ? String(user.avatar) : null;
+  if (!hash) return { avatarHash: null, stock: false, label: null };
+
+  const stock = isStockAvatar(user);
+  return {
+    avatarHash: hash,
+    stock,
+    label: stock ? 'default avatar art' : null,
+  };
 }
 
 /**

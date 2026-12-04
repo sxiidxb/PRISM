@@ -397,19 +397,55 @@ export function scheduledPage({ user, guild, config, channels, tasks = [], givea
     ? giveaways
         .slice(0, 25)
         .map(
-          (entry) => `<tr>
+          (entry) => {
+            const wheel = entry.wheel ?? null;
+            const drawnHidden = wheel?.state === 'drawn';
+
+            // Before the reveal the winner cell says nothing about who won, which
+            // is the promise the host was given. The dashboard must not leak what
+            // the channel is hiding.
+            const winnerCell = drawnHidden
+              ? '<span class="muted">Drawn, not announced</span>'
+              : wheel?.state === 'revealed'
+                ? esc(String(wheel.winnerId ?? '—'))
+                : entry.winnerIds?.length
+                  ? entry.winnerIds.map((id) => esc(String(id))).join(', ')
+                  : '—';
+
+            const controls = drawnHidden
+              ? `<div class="row-actions">
+                  <form method="post" action="/g/${guild.id}/giveaways/${entry.id}/reveal">
+                    <input type="hidden" name="_csrf" value="{{CSRF}}">
+                    <button class="btn small" type="submit">Reveal</button></form>
+                  <form method="post" action="/g/${guild.id}/giveaways/${entry.id}/hide">
+                    <input type="hidden" name="_csrf" value="{{CSRF}}">
+                    <button class="btn secondary small" type="submit">Keep hidden</button></form>
+                 </div>`
+              : entry.status === 'running'
+                ? `<form method="post" action="/g/${guild.id}/giveaways/${entry.id}/end">
+                    <input type="hidden" name="_csrf" value="{{CSRF}}">
+                    <button class="btn secondary small" type="submit">Draw now</button></form>`
+                : '';
+
+            const stateLabel =
+              wheel?.state === 'drawn'
+                ? 'Wheel drawn'
+                : wheel?.state === 'revealed'
+                  ? 'Announced'
+                  : wheel?.state === 'hidden'
+                    ? 'Kept hidden'
+                    : entry.status === 'running'
+                      ? when(entry.endsAt)
+                      : esc(entry.status);
+
+            return `<tr>
         <td>${esc(entry.prize)}</td>
-        <td>${entry.status === 'running' ? when(entry.endsAt) : esc(entry.status)}</td>
+        <td>${stateLabel}</td>
         <td>${entry.entries.length}</td>
-        <td>${entry.winnerIds?.length ? entry.winnerIds.map((id) => esc(String(id))).join(', ') : '—'}</td>
-        <td>${
-          entry.status === 'running'
-            ? `<form method="post" action="/g/${guild.id}/giveaways/${entry.id}/end">
-                <input type="hidden" name="_csrf" value="{{CSRF}}">
-                <button class="btn secondary" type="submit">Draw now</button></form>`
-            : ''
-        }</td>
-      </tr>`,
+        <td>${winnerCell}</td>
+        <td>${controls}</td>
+      </tr>`;
+          },
         )
         .join('')
     : '<tr><td colspan="5" class="muted">No giveaways yet. Start one with <code>/giveaway</code>.</td></tr>';
@@ -438,7 +474,7 @@ ${
 <section class="form">
   <h2>Giveaways</h2>
   <p class="hint">Start one with <code>/giveaway</code>. Entries and winners are stored, so a restart keeps them.</p>
-  <table><thead><tr><th>Prize</th><th>Ends</th><th>Entries</th><th>Winners</th><th></th></tr></thead>
+  <table><thead><tr><th>Prize</th><th>State</th><th>Entries</th><th>Winner</th><th></th></tr></thead>
   <tbody>${giveawayRows}</tbody></table>
 </section>`,
   });

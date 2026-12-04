@@ -138,6 +138,77 @@ still waits for the owner to approve it, which is the consent gate.
 
 ---
 
+## Giveaways with a spinner wheel
+
+`/giveaway prize:<text> minutes:<n> [winners:<n>] [required_role:@role]` posts a message
+with an **Enter** button. Entries and the end time live in the store, so a restart does
+not lose them and the draw still happens.
+
+When the time is up the wheel is drawn **for the host, not for the channel**:
+
+| State | What the channel sees |
+| --- | --- |
+| `running` | the prize, who can enter, and how long is left |
+| `drawn` | "the wheel was drawn… the host has not announced the result yet" — no name anywhere |
+| `revealed` | the winner is named and pinged |
+| `hidden` | "the host chose not to announce the result", and the draw stays on record |
+
+The host gets two buttons (**Reveal winner**, **Keep it hidden**) and the same two
+buttons on the **Scheduled** dashboard page. Both outcomes are final: a decided wheel
+cannot be flipped back, so "you control this, once" is true.
+
+The draw is a SHA-256 of a stored seed over the entrant list, so the same wheel can be
+recomputed later and still point at the same person. Past 12 entrants the wheel is drawn
+with pooled slices and says so; the winner is still exact.
+
+---
+
+## Ban appeals
+
+A ban used to be silent: the message was deleted, the member was removed, and the ban
+path skipped the DM on purpose. A punished person had no reason and no way back.
+
+Now, before the ban is applied, PRISM DMs the reason, the case number, and a link:
+
+1. The link opens `/appeal/<token>` **without signing in**. The token is the credential;
+   it names one case on one server and cannot be edited into another.
+2. The person writes why the decision was wrong. One appeal per case — pressing again
+   says it is already in rather than queueing duplicates.
+3. The appeal is posted to the **ModMail inbox channel** with **Lift the ban** and
+   **Keep the ban** buttons, and appears on the dashboard **Appeals** tab.
+4. Approving calls `guild.members.unban` *before* marking the row resolved, so a refusal
+   from Discord shows as an error instead of a silent "approved". A fresh single-use
+   invite is DMed back. Denying changes nothing on Discord.
+
+Links last 30 days. If the person's DMs are closed the appeal row is still created, so
+staff can paste the link to them by another route.
+
+---
+
+## What the profile and username checks actually do
+
+**Handles.** A name is normalised the same way as message text (leetspeak, dots,
+underscores, spacing), then scored. "Ask for the price" adverts — `ASKFORPRICE`,
+`ask_for_price`, `ask4price`, `priceindm`, `dm4price` — are a single finding worth 4, so
+one handle cannot stack the same signal into a ban. Ordinary names containing "price"
+are not matched.
+
+**Pictures.** There is no image analysis, and there cannot be: an avatar URL is an opaque
+Discord CDN hash, so nothing in it says what the picture is. What PRISM can know for
+free:
+
+- whether the account has **no picture at all** (`avatar: null`), which is one of the
+  signals for an unused throwaway profile, and never enough on its own;
+- whether an avatar **hash is identical** to one carried by other accounts in the same
+  server in the last 30 days — the shape of a batch of spam accounts given the same
+  advert picture. The count is written into the case as evidence; it does not trigger a
+  ban by itself, because a shared logo is also what a family or a staff team looks like.
+
+Only the hash is stored, never the image, and it is pruned after 30 days and deleted
+with the server's other data.
+
+---
+
 ## The website
 
 `site/` is the marketing site plus the `/install`, `/terms` and `/privacy` pages.

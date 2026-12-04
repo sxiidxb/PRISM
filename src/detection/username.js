@@ -48,8 +48,6 @@ const SOLICITATIONS = [
   ['dmsopen', 3],
   ['dmme', 2],
   ['dmfor', 2],
-  ['askhowmuch', 3],
-  ['askhowmuchis', 3],
   ['vendor', 3],
   ['selling', 2],
   ['escortservice', 4],
@@ -59,6 +57,42 @@ const SOLICITATIONS = [
   ['seriousbuyers', 2],
   ['menu', 1],
   ['rates', 1],
+];
+
+/**
+ * "Ask for the price" handles.
+ *
+ * This is the shape of a drug or account-selling advert: the name carries no
+ * price, because the price is given in DMs. `ASKFORPRICE`, `ask for price`,
+ * `ask4price`, `priceindm`, `dm4price`. They are scored as one finding so a
+ * single handle cannot stack to a ban through repetition.
+ */
+const PRICE_SOLICITATIONS = [
+  'askforprice',
+  'askforprices',
+  'ask4price',
+  // The normaliser decodes "4" to "a", so the leetspeak form has to be stored
+  // decoded as well; otherwise "ask4price" becomes "askaprice" and matches nothing.
+  'askaprice',
+  'askaprices',
+  'askhowmuch',
+  'askhowmuchis',
+  'askprice',
+  'priceindm',
+  'priceindms',
+  'priceinbio',
+  'pricesindm',
+  'dmforprice',
+  'dm4price',
+  'dmaprice',
+  'dmprice',
+  'cheapprice',
+  'cheapprices',
+  'bestprice',
+  'lowprice',
+  'priceonrequest',
+  'pricelist',
+  'pricelists',
 ];
 
 const SCAM_PHRASES = [
@@ -104,6 +138,13 @@ export function scanName(name, options = {}) {
       add(`name.solicit.${phrase}`, `Solicitation wording ("${phrase}")`, score);
       break;
     }
+  }
+
+  // "Ask for the price" handles. One finding only, so a name cannot stack the
+  // same signal and reach a ban by repetition.
+  const priceHit = PRICE_SOLICITATIONS.find((phrase) => inName(ctx, phrase));
+  if (priceHit) {
+    add('name.price_solicit', 'Price-in-DM solicitation in display name', 4);
   }
 
   for (const [phrase, score] of SCAM_PHRASES) {

@@ -37,6 +37,23 @@ const clean = (text, max = MAX_CONTENT) => {
 export const modmailEnabled = (config) =>
   Boolean(config?.modmail?.enabled && config?.modmail?.inboxChannelId);
 
+/**
+ * Where appeal notices should land.
+ *
+ * Appeals are not a ModMail thread - the person is banned, so they have no DM
+ * conversation open. But they belong with the staff who answer ModMail, so the
+ * inbox channel itself is the right place: staff already watch it, and it keeps
+ * appeals out of the moderation log where they would be lost among case spam.
+ */
+export function modmailStaffChannel(client, guild, config) {
+  if (!modmailEnabled(config)) return null;
+  const channel =
+    guild.channels.cache.get(config.modmail.inboxChannelId) ??
+    null;
+  if (!channel || !channel.isTextBased()) return null;
+  return channel;
+}
+
 /** The staff channel for a thread, if it still exists and we can see it. */
 function threadChannel(client, thread) {
   const guild = client.guilds.cache.get(thread.guildId);

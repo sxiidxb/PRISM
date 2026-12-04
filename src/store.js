@@ -15,6 +15,8 @@ const COLLECTIONS = [
   'tickets',
   'tasks',
   'giveaways',
+  'appeals',
+  'avatars',
   'meta',
 ];
 
@@ -246,7 +248,13 @@ export class Store {
       // Scheduled announcements and giveaways, so a restart resumes them.
       tasks: [],
       giveaways: [],
-      meta: { caseCounter: 0, auditCounter: 0, requestCounter: 0, threadCounter: 0 },
+      // Ban appeals, so a DM link still works after a restart. The token is what
+      // the banned person holds; the case id is what staff act on.
+      appeals: [],
+      // Avatar hashes recently seen, so a batch of accounts sharing one picture
+      // can be recognised. Pruned by age, never kept beyond `AVATAR_TTL_DAYS`.
+      avatars: [],
+      meta: { caseCounter: 0, auditCounter: 0, requestCounter: 0, threadCounter: 0, appealCounter: 0 },
     };
     this.saveTimer = null;
     this.saving = null;
@@ -302,11 +310,14 @@ export class Store {
     this.data.tickets = Array.isArray(parsed.tickets) ? parsed.tickets : [];
     this.data.tasks = Array.isArray(parsed.tasks) ? parsed.tasks : [];
     this.data.giveaways = Array.isArray(parsed.giveaways) ? parsed.giveaways : [];
+    this.data.appeals = Array.isArray(parsed.appeals) ? parsed.appeals : [];
+    this.data.avatars = Array.isArray(parsed.avatars) ? parsed.avatars : [];
     this.data.meta = {
       caseCounter: 0,
       auditCounter: 0,
       requestCounter: 0,
       threadCounter: 0,
+      appealCounter: 0,
       ...(parsed.meta ?? {}),
     };
   }
@@ -539,6 +550,9 @@ export class Store {
     this.data.giveaways = this.data.giveaways.filter((entry) => entry.guildId !== guildId);
     this.data.websitePosts = this.data.websitePosts.filter((entry) => entry.guildId !== guildId);
     this.data.modmailThreads = this.data.modmailThreads.filter((entry) => entry.guildId !== guildId);
+    // Appeals hold a banned person's own words, which is their content.
+    this.data.appeals = this.data.appeals.filter((entry) => entry.guildId !== guildId);
+    this.data.avatars = this.data.avatars.filter((entry) => entry.guildId !== guildId);
     delete this.data.guilds[guildId];
     delete this.data.levels[guildId];
     const removed = {
@@ -565,6 +579,8 @@ export class Store {
       'giveaways',
       'websitePosts',
       'modmailThreads',
+      'appeals',
+      'avatars',
     ]) {
       this.dirty.add(key);
     }
@@ -989,5 +1005,136 @@ export class Store {
     Object.assign(entry, patch);
     this.touch('giveaways');
     return entry;
+  }
+
+  // ------------------------------------------------------------ ban appeals
+
+  /**
+   * File an appeal. One open appeal per case: a banned person pressing the button
+   * twice should not create a queue of duplicates for staff to wade through.
+   */
+  addAppeal({ guildId, caseId, userId, userTag, token, message = '', source = 'dm' }) {
+    if (!this.data.meta.appealCounter) this.data.meta.appealCounter = 0;
+    const existing = this.data.appeals.find(
+      (entry) => entry.caseId === Number(caseId) && entry.guildId === guildId,
+    );
+    if (existing) return { ok: false, reason: 'already', appeal: existing };
+
+    this.data.meta.appealCounter += 1;
+    const appeal = {
+      id: this.data.meta.appealCounter,
+      guildId,
+      caseId: Number(caseId),
+      userId,
+      userTag,
+      token,
+      message,
+      source,
+      status: 'pending',
+      createdAt: Date.now(),
+      reviewedBy: null,
+      reviewedAt: null,
+      reviewNote: null,
+    };
+    this.data.appeals.push(appeal);
+    this.touch('appeals');
+    this.touch('meta');
+    return { ok: true, appeal };
+  }
+
+  findAppeal(id) {
+    return this.data.appeals.find((entry) => entry.id === Number(id)) ?? null;
+  }
+
+  findAppealByToken(token) {
+    if (!token) return null;
+    return this.data.appeals.find((entry) => entry.token === token) ?? null;
+  }
+
+  findAppealForCase(guildId, caseId) {
+    return (
+      this.data.appeals.find((entry) => entry.guildId === guildId && entry.caseId === Number(caseId)) ?? null
+    );
+  }
+
+  /** Attach the person's own words to an appeal they opened from the DM link. */
+  setAppealMessage(id, message) {
+    const appeal = this.findAppeal(id);
+    if (!appeal) return null;
+    appeal.message = message;
+    appeal.sentAt = Date.now();
+    this.touch('appeals');
+    return appeal;
+  }
+
+  pendingAppeals(guildId, { limit = 50 } = {}) {
+    return this.data.appeals
+      .filter((entry) => entry.guildId === guildId && entry.status === 'pending')
+      .slice(-limit)
+      .reverse();
+  }
+
+  listAppeals(guildId, { status = null, limit = 50 } = {}) {
+    return this.data.appeals
+      .filter((entry) => entry.guildId === guildId && (!status || entry.status === status))
+      .slice(-limit)
+      .reverse();
+  }
+
+  resolveAppeal(id, { decision, by, byTag = null, note = null }) {
+    const appeal = this.findAppeal(id);
+    if (!appeal) return null;
+    if (appeal.status !== 'pending') return appeal;
+    appeal.status = decision === 'approve' ? 'approved' : 'denied';
+    appeal.reviewedBy = by;
+    appeal.reviewedByTag = byTag;
+    appeal.reviewedAt = Date.now();
+    appeal.reviewNote = note;
+    this.touch('appeals');
+    return appeal;
+  }
+
+  // ---------------------------------------------------- shared avatar hashes
+
+  /**
+   * Record that an account carried this avatar, and report how many *other*
+   * accounts in this guild have carried the same one.
+   *
+   * Only a hash is stored, never the image. The TTL keeps this small: an old
+   * picture is not evidence of a current ring, and a long history would make
+   * every passing avatar look "shared".
+   */
+  noteAvatar(guildId, userId, avatarHash, now = Date.now(), ttlDays = 30) {
+    if (!avatarHash) return { others: 0 };
+    const cutoff = now - ttlDays * 86_400_000;
+    // Prune while we are here; this is the only writer.
+    this.data.avatars = this.data.avatars.filter((entry) => entry.seenAt >= cutoff);
+
+    const others = this.data.avatars.filter(
+      (entry) => entry.guildId === guildId && entry.hash === avatarHash && entry.userId !== userId,
+    ).length;
+
+    const own = this.data.avatars.find(
+      (entry) => entry.guildId === guildId && entry.userId === userId && entry.hash === avatarHash,
+    );
+    if (own) {
+      own.seenAt = now;
+    } else {
+      this.data.avatars.push({ guildId, userId, hash: avatarHash, seenAt: now });
+    }
+    this.touch('avatars');
+    return { others };
+  }
+
+  countSharedAvatar(guildId, avatarHash, exceptUserId = null, now = Date.now(), ttlDays = 30) {
+    if (!avatarHash) return 0;
+    const cutoff = now - ttlDays * 86_400_000;
+    return this.data.avatars.filter(
+      (entry) =>
+        entry.guildId === guildId &&
+        entry.hash === avatarHash &&
+        entry.userId !== exceptUserId &&
+        entry.seenAt >= cutoff,
+    ).length;
   }
 }

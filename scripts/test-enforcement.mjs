@@ -209,4 +209,130 @@ console.log('\nopeners');
   ok('a burner posting a nitro scam is caught');
 }
 
+console.log('\nban notice');
+
+// A ban is the one action that removes the person, so the DM is the only chance
+// to explain it. This used to be skipped for bans on purpose, which left a
+// banned member with no reason and no way to appeal.
+{
+  const { dmBanNotice } = await import('../src/services/appeals.js');
+  const { mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const path = await import('node:path');
+  const { Store } = await import('../src/store.js');
+
+  const dir = mkdtempSync(path.join(tmpdir(), 'prism-bandm-'));
+  const store = new Store(path.join(dir, 'prism.json'));
+  await store.loadAsync();
+
+  const sent = [];
+  const user = { id: '999', send: async (payload) => { sent.push(payload); return {}; } };
+
+  const result = await dmBanNotice({
+    client: { store },
+    user,
+    guild: { name: 'Quiet Corner' },
+    caseEntry: { id: 5, guildId: '111', userId: '999', userTag: 'them', label: 'Spam advertising' },
+    baseUrl: 'https://prismbot.cc.cd',
+  });
+
+  if (!result.sent) throw new Error('the ban notice was not sent');
+  if (sent.length !== 1) throw new Error('expected exactly one DM');
+  if (!/Spam advertising/.test(sent[0].content)) throw new Error('the reason is missing from the DM');
+  if (!/appeal\//.test(sent[0].content)) throw new Error('the appeal link is missing from the DM');
+  if (!store.listAppeals('111').length) throw new Error('no appeal row was created for the DM link');
+  ok('a banned member is told why and given a working appeal link');
+}
+
+// If Discord refuses the ban after the notice went out, the person must be told
+// the truth rather than left believing they were banned. The fallback chain means
+// this can end in a kick or timeout, and the correction has to describe that.
+{
+  const { enforce } = await import('../src/moderation/handleMessage.js');
+  const { mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const path = await import('node:path');
+  const { Store } = await import('../src/store.js');
+
+  for (const [label, allowKick, expected] of [
+    ['all actions refused', false, /still in the server/],
+    ['ban refused, kick worked', true, /kick/],
+  ]) {
+    const dir = mkdtempSync(path.join(tmpdir(), 'prism-bancorr-'));
+    const store = new Store(path.join(dir, 'prism.json'));
+    await store.loadAsync();
+
+    const dms = [];
+    const guild = {
+      id: '111',
+      name: 'Quiet Corner',
+      ownerId: '1',
+      members: {
+        me: { permissions: { has: () => true } },
+        ban: async () => {
+          throw new Error('Missing Permissions');
+        },
+        kick: async () => {
+          if (!allowKick) throw new Error('Missing Permissions');
+        },      },
+    };
+
+    const member = {
+      id: '999',
+      user: {
+        id: '999',
+        tag: 'them',
+        createdTimestamp: Date.now() - 30 * 86_400_000,
+        username: 'someone',
+        avatar: null,
+        banner: 'b',
+        send: async (payload) => {
+          dms.push(payload.content);
+          return {};
+        },
+      },
+      permissions: { has: () => false },
+      roles: { cache: new Map() },
+      kick: async () => {
+        if (!allowKick) throw new Error('Missing Permissions');
+      },
+      timeout: async () => {
+        if (!allowKick) throw new Error('Missing Permissions');
+      },
+    };
+
+    const message = {
+      guild,
+      member,
+      id: 'm1',
+      channelId: '222',
+      content: 'cheese pizza',
+      channel: { parentId: null },
+      delete: async () => {},
+      client: { user: { id: '1' } },
+    };
+
+    const config = {
+      ...store.getGuild('111'),
+      enabled: true,
+      deleteMessages: false,
+      dmUser: true,
+      logChannelId: null,
+      trustedRoleIds: [],
+      exemptChannelIds: [],
+      escalation: { enabled: false, threshold: 3, windowDays: 7, newAccountDays: 60 },
+    };
+
+    const client = { store, guilds: { cache: new Map([['111', guild]]) }, users: { fetch: async () => null } };
+    const findings = [{ id: 'csam.code', label: 'CSAM codeword', severity: 'critical', category: 'csam' }];
+
+    await enforce({ client, message, member: { ...member, user: { ...member.user } }, findings, config });
+
+    const correction = dms.find((text) => /correction/i.test(text));
+    if (!correction) throw new Error(`${label}: no correction DM was sent`);
+    if (!expected.test(correction)) throw new Error(`${label}: correction does not match reality: ${correction}`);
+    ok(`a refused ban is corrected by DM (${label})`);
+  }
+}
+
 console.log(`\n${pass} checks passed.`);

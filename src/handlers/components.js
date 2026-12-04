@@ -8,6 +8,9 @@ export async function handleComponent(interaction, client) {
   const [, kind, ...rest] = interaction.customId.split(':');
   if (kind === 'role') return toggleRole(interaction, rest.join(':'));
   if (kind === 'giveaway') return giveawayButton(interaction, client);
+  if (kind === 'appeal') {
+    if (rest[0] === 'approve' || rest[0] === 'deny') return appealDecision(interaction, client, rest[0], rest[1]);
+  }
   if (kind === 'ticket') {
     if (rest[0] === 'open') return openTicketButton(interaction, client);
     if (rest[0] === 'close') return closeTicketButton(interaction, client);
@@ -136,6 +139,28 @@ async function giveawayButton(interaction, client) {
   // Entries touch the store, so acknowledge first and edit afterwards.
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
+  const action = interaction.customId.split(':')[2];
+
+  // The host's two decisions are deliberately quiet for everyone else: press the
+  // button as a bystander and you get an ephemeral refusal, not a public error.
+  if (action === 'reveal' || action === 'keep-hidden') {
+    const { decideWheel } = await import('../services/scheduler.js');
+    const decision = action === 'reveal' ? 'reveal' : 'keep';
+    const result = await decideWheel(client, interaction, decision);
+
+    if (result.error) {
+      await interaction.editReply({ content: result.error });
+      return;
+    }
+
+    await interaction.editReply({
+      content: result.revealed
+        ? 'The winner has been announced.'
+        : 'The result stays hidden. The draw is recorded if you change your mind with the owner.',
+    });
+    return;
+  }
+
   const { enterGiveaway } = await import('../services/scheduler.js');
   const result = await enterGiveaway(client, interaction);
 
@@ -147,4 +172,97 @@ async function giveawayButton(interaction, client) {
   await interaction.editReply({
     content: `You are in. ${result.count} ${result.count === 1 ? 'entry' : 'entries'} so far. Good luck!`,
   });
+}
+
+// ---------------------------------------------------------- ban appeals
+
+/**
+ * Staff pressing "Lift the ban" or "Keep the ban" on an appeal.
+ *
+ * Only a manager may decide: this is the one button in the bot that undoes a
+ * punishment, and a member who was banned alongside the appellant should not be
+ * able to approve their own friend's appeal.
+ */
+async function appealDecision(interaction, client, decision, appealId) {
+  if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
+    await interaction.reply({
+      content: 'Only a server manager can decide an appeal.',
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+
+  const appeal = client.store.findAppeal(appealId);
+  if (!appeal) {
+    await interaction.reply({ content: 'That appeal no longer exists.', flags: MessageFlags.Ephemeral });
+    return;
+  }
+  if (appeal.status !== 'pending') {
+    await interaction.reply({
+      content: `Appeal #${appeal.id} was already ${appeal.status}.`,
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+
+  await interaction.deferReply();
+
+  const { unbanForAppeal, notifyAppealDecision } = await import('../services/appeals.js');
+  const guild = interaction.guild;
+
+  let outcome = { ok: true };
+  if (decision === 'approve') {
+    outcome = await unbanForAppeal({ guild, appeal });
+  }
+
+  client.store.resolveAppeal(appeal.id, {
+    decision,
+    by: interaction.user.id,
+    byTag: interaction.user.tag,
+    note: outcome.error ?? null,
+  });
+
+  client.store.addAudit({
+    guildId: appeal.guildId,
+    actorId: interaction.user.id,
+    actorTag: interaction.user.tag,
+    action: decision === 'approve' ? 'appeal-approve' : 'appeal-deny',
+    detail: `Appeal #${appeal.id} for case #${appeal.caseId}`,
+  });
+
+  if (decision === 'approve' && outcome.ok) {
+    // A fresh invite, because the old one has expired and they cannot see the
+    // server to find one. Single use, short-lived, and only if the bot can make it.
+    try {
+      const invite = await guild.invites.create(
+        guild.channels.cache.find((channel) => channel.isTextBased?.() && channel.permissionsFor?.(guild.members.me)?.has(PermissionFlagsBits.CreateInstantInvite))?.id,
+        { maxAge: 86_400, maxUses: 1, unique: true, reason: `Appeal #${appeal.id} accepted` },
+      );
+      appeal.inviteUrl = invite?.url ?? null;
+    } catch {
+      appeal.inviteUrl = null;
+    }
+  }
+
+  await notifyAppealDecision({ client, appeal, decision }).catch(() => {});
+
+  const summary =
+    decision === 'approve'
+      ? outcome.ok
+        ? `Appeal #${appeal.id} accepted. <@${appeal.userId}> has been unbanned and messaged an invite.`
+        : `Appeal #${appeal.id} accepted, but Discord refused the unban: ${outcome.error}`
+      : `Appeal #${appeal.id} denied. <@${appeal.userId}> has been told the ban stays.`;
+
+  await interaction.editReply({ content: summary });
+
+  // The buttons stay, but disabled, so the thread is a record of what happened
+  // rather than a set of controls that look pressable twice.
+  if (interaction.message) {
+    const disabled = interaction.message.components.map((row) => {
+      const clone = row.toJSON();
+      clone.components = clone.components.map((component) => ({ ...component, disabled: true }));
+      return clone;
+    });
+    await interaction.message.edit({ components: disabled }).catch(() => {});
+  }
 }

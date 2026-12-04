@@ -587,6 +587,232 @@ try {
   });
   assert.match(drawnAgain.location, /err=/, 'a second draw is refused, not repeated');
 
+  // 8c. The wheel: entering, drawing, then the host's reveal choice.
+  //
+  // The thing that matters is what the page says *before* the decision. A
+  // dashboard that prints the winner next to a hidden wheel undoes the whole
+  // feature for anyone who can read the page.
+  const wheelGiveaway = store.addGiveaway({
+    guildId: GUILD_ID,
+    channelId: '322222222222222222',
+    messageId: 'message-wheel',
+    prize: 'Nitro month',
+    endsAt: Date.now() + 60_000,
+    winners: 1,
+    hostId: '42',
+  });
+  for (const userId of ['500000000000000001', '500000000000000002', '500000000000000003']) {
+    store.enterGiveaway(wheelGiveaway.id, userId);
+  }
+
+  const wheelEnded = await get(`/g/${GUILD_ID}/giveaways/${wheelGiveaway.id}/end`, {
+    method: 'POST',
+    body: `_csrf=${encodeURIComponent(schedToken)}`,
+  });
+  assert.equal(wheelEnded.status, 302);
+
+  const drawnWheel = store.findGiveaway(wheelGiveaway.id);
+  assert.equal(drawnWheel.wheel.state, 'drawn', 'the draw is stored, not announced');
+  assert.ok(drawnWheel.wheel.winnerId, 'the winner exists as soon as the wheel is spun');
+  assert.ok(drawnWheel.wheel.seed, 'the seed is kept so the draw can be re-shown');
+
+  const hiddenPage = await get(`/g/${GUILD_ID}/scheduled`);
+  assert.ok(hiddenPage.text.includes('Drawn, not announced'), 'the page says the result is waiting');
+  assert.ok(
+    !hiddenPage.text.includes(drawnWheel.wheel.winnerId),
+    'and the page does not print the name it is supposed to be hiding',
+  );
+
+  // A second press of the same decision is refused rather than flipping it.
+  const reveal = await get(`/g/${GUILD_ID}/giveaways/${wheelGiveaway.id}/reveal`, {
+    method: 'POST',
+    body: `_csrf=${encodeURIComponent(schedToken)}`,
+  });
+  assert.equal(reveal.status, 302);
+  assert.equal(store.findGiveaway(wheelGiveaway.id).wheel.state, 'revealed', 'the dashboard can announce it');
+
+  const revealedPage = await get(`/g/${GUILD_ID}/scheduled`);
+  assert.ok(revealedPage.text.includes('Announced'), 'the row shows the announced state');
+  assert.ok(revealedPage.text.includes(drawnWheel.wheel.winnerId), 'and now names the winner');
+
+  const revealAgain = await get(`/g/${GUILD_ID}/giveaways/${wheelGiveaway.id}/hide`, {
+    method: 'POST',
+    body: `_csrf=${encodeURIComponent(schedToken)}`,
+  });
+  assert.match(revealAgain.location, /err=/, 'a decided draw cannot be flipped afterwards');
+  assert.equal(store.findGiveaway(wheelGiveaway.id).wheel.state, 'revealed', 'the state stayed put');
+
+  // The other outcome: keep it hidden for good.
+  const hideGiveaway = store.addGiveaway({
+    guildId: GUILD_ID,
+    channelId: '322222222222222222',
+    messageId: 'message-hide',
+    prize: 'Steam key',
+    endsAt: Date.now() + 60_000,
+    winners: 1,
+    hostId: '42',
+  });
+  store.enterGiveaway(hideGiveaway.id, '500000000000000004');
+  await get(`/g/${GUILD_ID}/giveaways/${hideGiveaway.id}/end`, {
+    method: 'POST',
+    body: `_csrf=${encodeURIComponent(schedToken)}`,
+  });
+  await get(`/g/${GUILD_ID}/giveaways/${hideGiveaway.id}/hide`, {
+    method: 'POST',
+    body: `_csrf=${encodeURIComponent(schedToken)}`,
+  });
+  assert.equal(store.findGiveaway(hideGiveaway.id).wheel.state, 'hidden', 'the host can keep it hidden');
+
+  // 8d. Appeals: the staff page, and both decisions doing the right thing.
+  const pendingAppeal = store.addAppeal({
+    guildId: GUILD_ID,
+    caseId: 91,
+    userId: '600000000000000001',
+    userTag: 'appealing-user',
+    token: 'e'.repeat(48),
+  }).appeal;
+  store.setAppealMessage(pendingAppeal.id, 'I think the message was read wrong. I was not advertising anything.');
+  store.addCase({
+    id: 91,
+    guildId: GUILD_ID,
+    userId: '600000000000000001',
+    userTag: 'appealing-user',
+    type: 'automod',
+    severity: 'high',
+    label: 'Spam advertising',
+    action: 'ban',
+    createdAt: Date.now(),
+  });
+
+  const appealsPage = await get(`/g/${GUILD_ID}/appeals`);
+  assert.equal(appealsPage.status, 200, '/appeals opens when active');
+  assert.ok(appealsPage.text.includes('600000000000000001'), 'the appeal is listed');
+  assert.ok(appealsPage.text.includes('Lift the ban'), 'staff are offered the unban');
+
+  const appealsToken = csrfFrom(appealsPage.text);
+  const unbanned = [];
+  guilds.get(GUILD_ID).members.unban = async (userId, reason) => {
+    unbanned.push({ userId, reason });
+    return {};
+  };
+
+  const appealApproved = await get(`/g/${GUILD_ID}/appeals/${pendingAppeal.id}/approve`, {
+    method: 'POST',
+    body: `_csrf=${encodeURIComponent(appealsToken)}`,
+  });
+  assert.equal(appealApproved.status, 302);
+  assert.equal(unbanned.length, 1, 'approving asks Discord to unban exactly once');
+  assert.equal(unbanned[0].userId, '600000000000000001');
+  assert.equal(store.findAppeal(pendingAppeal.id).status, 'approved', 'the appeal is marked approved');
+  assert.equal(store.findAppeal(pendingAppeal.id).reviewedBy, '42', 'and records who decided');
+
+  const approveAgain = await get(`/g/${GUILD_ID}/appeals/${pendingAppeal.id}/deny`, {
+    method: 'POST',
+    body: `_csrf=${encodeURIComponent(appealsToken)}`,
+  });
+  assert.match(approveAgain.location, /err=/, 'a decided appeal cannot be re-decided');
+  assert.equal(unbanned.length, 1, 'and no second unban was attempted');
+
+  // Denying must not call unban at all.
+  const deniedAppeal = store.addAppeal({
+    guildId: GUILD_ID,
+    caseId: 92,
+    userId: '600000000000000002',
+    userTag: 'other-user',
+    token: 'f'.repeat(48),
+  }).appeal;
+  const before = unbanned.length;
+  const denied = await get(`/g/${GUILD_ID}/appeals/${deniedAppeal.id}/deny`, {
+    method: 'POST',
+    body: `_csrf=${encodeURIComponent(appealsToken)}`,
+  });
+  assert.equal(denied.status, 302);
+  assert.equal(unbanned.length, before, 'denying does not unban');
+  assert.equal(store.findAppeal(deniedAppeal.id).status, 'denied');
+
+  // An appeal from another guild must not be decidable from this one.
+  const foreignAppeal = store.addAppeal({
+    guildId: OTHER_GUILD,
+    caseId: 93,
+    userId: '600000000000000003',
+    userTag: 'elsewhere',
+    token: 'a'.repeat(47) + 'b',
+  }).appeal;
+  const crossAppeal = await get(`/g/${GUILD_ID}/appeals/${foreignAppeal.id}/approve`, {
+    method: 'POST',
+    body: `_csrf=${encodeURIComponent(appealsToken)}`,
+  });
+  assert.match(crossAppeal.location, /err=/, 'another server\'s appeal is refused');
+  assert.equal(store.findAppeal(foreignAppeal.id).status, 'pending', 'and stays pending');
+
+  // 8e. The appeal page itself, opened the way a banned person opens it: no
+  // session, no cookie, just the link from the DM.
+  const { createAppeal, appealUrl } = await import('../src/services/appeals.js');
+  const publicAppeal = createAppeal(
+    { store },
+    {
+      guildId: GUILD_ID,
+      caseId: 94,
+      userId: '600000000000000005',
+      userTag: 'banned-person',
+      source: 'dm',
+    },
+  );
+  store.addCase({
+    id: 94,
+    guildId: GUILD_ID,
+    userId: '600000000000000005',
+    userTag: 'banned-person',
+    type: 'automod',
+    severity: 'high',
+    label: 'CSAM codeword in message',
+    action: 'ban',
+    createdAt: Date.now(),
+  });
+
+  const link = appealUrl(publicAppeal.token, base);
+  const anonymous = await realFetch(link, { redirect: 'manual' });
+  const anonymousBody = await anonymous.text();
+  assert.equal(anonymous.status, 200, 'the appeal page opens without signing in');
+  assert.ok(anonymousBody.includes('CSAM codeword in message'), 'it shows the reason they were banned');
+  assert.ok(anonymousBody.includes('Why should the staff look again?'), 'and asks the question');
+  assert.ok(anonymousBody.includes(publicAppeal.token), 'the form posts back to this token');
+
+  // A made-up token is not a page.
+  const bogus = await realFetch(`${base}/appeal/${'9'.repeat(48)}`, { redirect: 'manual' });
+  assert.equal(bogus.status, 404, 'an unknown token is refused');
+
+  // Sending the appeal stores the person's words and does not need a CSRF token,
+  // because there is no session to tie one to.
+  const sent = await realFetch(link, {
+    method: 'POST',
+    redirect: 'manual',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      message: 'That code was a joke between friends, not a request for anything illegal.',
+    }).toString(),
+  });
+  assert.equal(sent.status, 200, 'the appeal is accepted');
+  assert.ok(store.findAppeal(publicAppeal.appeal.id).message.length > 10, 'what they wrote is stored');
+
+  // A second submit must not overwrite the first with a different story.
+  const secondTry = await realFetch(link, {
+    method: 'POST',
+    redirect: 'manual',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: `message=${encodeURIComponent('Actually forget all of that.')}`,
+  });
+  const secondBody = await secondTry.text();
+  assert.ok(
+    store.findAppeal(publicAppeal.appeal.id).message.startsWith('That code was a joke'),
+    'a resubmit does not replace the appeal text',
+  );
+  assert.match(secondBody, /already sent/i, 'and the page says it is already in');
+
+  console.log('ok: a banned person can appeal from the DM link without an account');
+
+  console.log('ok: the wheel hides the winner until the host decides, and appeals unban on approval');
+
   // 9. Saving the automation form writes real values.
   const automations = await get(`/g/${GUILD_ID}/automations`);
   const autoToken = csrfFrom(automations.text);

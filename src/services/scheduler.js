@@ -12,6 +12,7 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, PermissionFlagsBits } from 'discord.js';
 import { licenseState } from '../licensing.js';
 import { error as logError } from '../util/log.js';
+import { drawWheel, newSeed } from './wheel.js';
 
 const COLORS = { prism: 0x2fe06b, gold: 0xf5c542, bad: 0xff6b6b };
 const TICK_MS = 15_000;
@@ -115,39 +116,70 @@ async function deliverTask(client, task, channel) {
 // --------------------------------------------------------------- giveaways
 
 /** Build the embed and button for a giveaway message. */
-function giveawayMessage(giveaway, { ended = false, winnerIds = [] } = {}) {
+function giveawayMessage(giveaway, { ended = false, winnerIds = [], wheel = null } = {}) {
   const endsUnix = Math.floor(giveaway.endsAt / 1000);
   const entryCount = giveaway.entries.length;
 
-  const embed = new EmbedBuilder()
-    .setColor(ended ? COLORS.bad : COLORS.gold)
-    .setTitle(ended ? `Giveaway ended: ${giveaway.prize}` : `Giveaway: ${giveaway.prize}`)
-    .setDescription(
-      ended
-        ? winnerIds.length
+  // Three states, and the wording differs in each because the person reading it
+  // is entitled to know whether the result exists yet.
+  const drawnHidden = wheel && wheel.state === 'drawn';
+  const revealed = wheel && wheel.state === 'revealed';
+
+  const description = ended
+    ? drawnHidden
+      ? `The wheel was drawn over ${entryCount} ${entryCount === 1 ? 'entry' : 'entries'}.\n` +
+        'The host has not announced the result yet.'
+      : revealed && wheel.winnerId
+        ? `Winner: <@${wheel.winnerId}>`
+        : winnerIds.length
           ? `Winner(s): ${winnerIds.map((id) => `<@${id}>`).join(', ')}`
           : 'No valid entries, so there is no winner.'
-        : [
-            `Press **Enter** for a chance to win **${giveaway.prize}**.`,
-            '',
-            `Ends <t:${endsUnix}:R> · ${entryCount} ${entryCount === 1 ? 'entry' : 'entries'}`,
-            giveaway.requiredRoleId ? `Requires <@&${giveaway.requiredRoleId}>.` : null,
-          ]
-            .filter(Boolean)
-            .join('\n'),
+    : [
+        `Press **Enter** for a chance to win **${giveaway.prize}**.`,
+        '',
+        `Ends <t:${endsUnix}:R> · ${entryCount} ${entryCount === 1 ? 'entry' : 'entries'}`,
+        giveaway.requiredRoleId ? `Requires <@&${giveaway.requiredRoleId}>.` : null,
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+  const embed = new EmbedBuilder()
+    .setColor(revealed ? COLORS.prism : ended ? COLORS.bad : COLORS.gold)
+    .setTitle(
+      revealed
+        ? `Winner drawn: ${giveaway.prize}`
+        : ended
+          ? `Giveaway ended: ${giveaway.prize}`
+          : `Giveaway: ${giveaway.prize}`,
     )
+    .setDescription(description)
     .setFooter({ text: `Hosted by ${giveaway.hostId}` });
 
-  const row = new ActionRowBuilder().addComponents(
+  const components = [
     new ButtonBuilder()
       .setCustomId(`prism:giveaway:enter:${giveaway.id}`)
       .setLabel(ended ? 'Closed' : 'Enter')
       .setEmoji('🎉')
       .setStyle(ended ? ButtonStyle.Secondary : ButtonStyle.Primary)
       .setDisabled(ended),
-  );
+  ];
 
-  return { embeds: [embed], components: [row] };
+  // The host decides. Two buttons rather than one, because "spin" and "announce"
+  // are separate decisions and only the host should be able to make either.
+  if (ended && drawnHidden) {
+    components.push(
+      new ButtonBuilder()
+        .setCustomId(`prism:giveaway:reveal:${giveaway.id}`)
+        .setLabel('Reveal winner')
+        .setStyle(ButtonStyle.Success),
+      new ButtonBuilder()
+        .setCustomId(`prism:giveaway:keep-hidden:${giveaway.id}`)
+        .setLabel('Keep it hidden')
+        .setStyle(ButtonStyle.Secondary),
+    );
+  }
+
+  return { embeds: [embed], components: [new ActionRowBuilder().addComponents(...components)] };
 }
 
 /** Create a giveaway: post the message, then store the row with its message id. */
@@ -186,6 +218,41 @@ export async function createGiveaway(client, guild, channel, { prize, minutes, w
   return { giveaway, message };
 }
 
+  /**
+ * Announce or hide a wheel from anywhere that is not a button.
+ *
+ * The Discord buttons and the dashboard route both land here, so the message the
+ * server sees cannot differ depending on which one was used.
+ */
+export async function publishWheelDecision(client, giveaway) {
+  if (!giveaway?.wheel) return false;
+  const guild = client.guilds.cache.get(giveaway.guildId);
+  const channel = guild?.channels?.cache?.get(giveaway.channelId) ?? null;
+  if (!channel) return false;
+
+  const message = giveaway.messageId
+    ? await channel.messages.fetch(giveaway.messageId).catch(() => null)
+    : null;
+
+  const payload = giveawayMessage(giveaway, {
+    ended: true,
+    winnerIds: giveaway.winnerIds ?? [],
+    wheel: giveaway.wheel,
+  });
+
+  if (message) await message.edit(payload).catch(() => {});
+  else await safeSend(channel, payload);
+
+  if (giveaway.wheel.state === 'revealed' && giveaway.wheel.winnerId) {
+    await safeSend(channel, {
+      content: `Congratulations <@${giveaway.wheel.winnerId}>! You won **${giveaway.prize}**.`,
+      allowedMentions: { users: [giveaway.wheel.winnerId] },
+    });
+  }
+
+  return true;
+}
+
 /** Add one entrant, with the checks a paid bot needs to not annoy people. */
 export async function enterGiveaway(client, interaction) {
   const giveawayId = Number(interaction.customId.split(':').at(-1));
@@ -208,6 +275,66 @@ export async function enterGiveaway(client, interaction) {
   return { giveaway: result.entry, count: result.entry.entries.length };
 }
 
+/**
+ * The host decides whether the server is told who won.
+ *
+ * Both outcomes are final. A revealed draw cannot be un-revealed into a secret
+ * one, and a hidden one cannot be revealed later by someone else, because the
+ * whole promise to the host is "you control this, once".
+ *
+ * Returns an error string rather than replying itself, so the caller owns the
+ * interaction lifecycle.
+ */
+export async function decideWheel(client, interaction, decision) {
+  const id = Number(interaction.customId.split(':').at(-1));
+  const giveaway = client.store.findGiveaway(id);
+  if (!giveaway) return { error: 'That giveaway no longer exists.' };
+
+  if (interaction.user.id !== giveaway.hostId) {
+    return { error: 'Only the person who started this giveaway can do that.' };
+  }
+  if (!giveaway.wheel || giveaway.wheel.state !== 'drawn') {
+    return { error: 'This draw has already been decided.' };
+  }
+
+  const now = Date.now();
+  const revealed = decision === 'reveal';
+
+  const wheel = {
+    ...giveaway.wheel,
+    state: revealed ? 'revealed' : 'hidden',
+    drawnBy: interaction.user.id,
+    decidedAt: now,
+    revealedAt: revealed ? now : null,
+  };
+
+  client.store.updateGiveaway(id, { wheel });
+
+  const saved = client.store.findGiveaway(id);
+  await publishWheelDecision(client, saved);
+
+  if (!revealed) {
+    const guild = client.guilds.cache.get(giveaway.guildId);
+    const channel = guild?.channels?.cache?.get(giveaway.channelId) ?? null;
+    if (channel) {
+      await safeSend(channel, {
+        content: 'The host chose not to announce the result of this wheel. The draw is still on record.',
+        allowedMentions: { parse: [] },
+      });
+    }
+  }
+
+  client.store.addAudit({
+    guildId: giveaway.guildId,
+    actorId: interaction.user.id,
+    actorTag: interaction.user.tag ?? null,
+    action: revealed ? 'giveaway-reveal' : 'giveaway-hide',
+    detail: `Wheel for giveaway #${id} (${giveaway.prize}) — ${revealed ? 'announced' : 'kept hidden'}`,
+  });
+
+  return { revealed, giveaway: saved };
+}
+
 /** Draw winners for every giveaway whose time is up, exactly once. */
 export async function runDueGiveaways(client, now = Date.now()) {
   const due = client.store.dueGiveaways(now);
@@ -224,40 +351,63 @@ export async function runDueGiveaways(client, now = Date.now()) {
     client.store.updateGiveaway(giveaway.id, { status: 'drawing' });
 
     const pool = [...giveaway.entries];
-    const winnerIds = [];
-    const wanted = Math.max(1, Math.min(giveaway.winners ?? 1, pool.length));
 
-    for (let i = 0; i < wanted; i += 1) {
-      const index = Math.floor(Math.random() * pool.length);
-      const [picked] = pool.splice(index, 1);
-      if (picked) winnerIds.push(picked);
-    }
+    // One spin, one seed, stored before anything is posted. The result is kept
+    // hidden: the host decides whether the server is told, and the draw must
+    // survive a restart between "spun" and "announced" so a second winner is
+    // never drawn.
+    const seed = newSeed();
+    const draw = drawWheel(pool, seed);
+    const winnerIds = draw.winnerId ? [draw.winnerId] : [];
 
-    const channel = guild.channels.cache.get(giveaway.channelId);
-    if (channel) {
-      const message = giveaway.messageId
-        ? await channel.messages.fetch(giveaway.messageId).catch(() => null)
-        : null;
-
-      if (message) {
-        await message.edit(giveawayMessage(giveaway, { ended: true, winnerIds })).catch(() => {});
-      } else {
-        await safeSend(channel, giveawayMessage(giveaway, { ended: true, winnerIds }));
-      }
-
-      if (winnerIds.length) {
-        await safeSend(channel, {
-          content: `Congratulations ${winnerIds.map((id) => `<@${id}>`).join(', ')}! You won **${giveaway.prize}**.`,
-          allowedMentions: { users: winnerIds },
-        });
-      }
-    }
+    const wheel = pool.length
+      ? {
+          state: 'drawn',
+          seed,
+          winnerId: draw.winnerId,
+          winnerIndex: draw.winnerIndex,
+          pooled: draw.pooled,
+          drawnAt: now,
+          drawnBy: null, // filled in when the host presses Spin / Reveal
+          revealedAt: null,
+        }
+      : null;
 
     client.store.updateGiveaway(giveaway.id, {
       status: 'ended',
       endedAt: now,
       winnerIds,
+      wheel,
     });
+
+    // Re-read so the message is rendered from what was actually saved.
+    const saved = client.store.findGiveaway(giveaway.id) ?? giveaway;
+    const channel = guild.channels.cache.get(saved.channelId);
+    if (channel) {
+      const message = saved.messageId
+        ? await channel.messages.fetch(saved.messageId).catch(() => null)
+        : null;
+      const payload = giveawayMessage(saved, { ended: true, winnerIds, wheel });
+
+      if (message) await message.edit(payload).catch(() => {});
+      else await safeSend(channel, payload);
+
+      // The host is pinged once, privately in the channel, because the decision
+      // is theirs and nobody else can press the button.
+      if (wheel) {
+        await safeSend(channel, {
+          content:
+            `<@${saved.hostId}> the wheel is drawn. Nobody can see the result yet — ` +
+            'press **Reveal winner** to announce it, or **Keep it hidden** to leave it unannounced.',
+          allowedMentions: { users: [saved.hostId] },
+        });
+      } else {
+        await safeSend(channel, {
+          content: `**${saved.prize}** ended with no entries, so there is no winner.`,
+          allowedMentions: { parse: [] },
+        });
+      }
+    }
 
     ended += 1;
   }
