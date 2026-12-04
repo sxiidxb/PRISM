@@ -15,6 +15,7 @@ import { coreCommands } from './core.js';
 import { messageCommands } from './say.js';
 import { modmailCommands } from './modmail.js';
 import { scheduleCommands } from './schedule.js';
+import build from './build.js';
 
 export const commands = [
   // Core first: /prism, /prism-cmds and /prism-help lead the list.
@@ -29,6 +30,7 @@ export const commands = [
   ...messageCommands,
   ...modmailCommands,
   ...scheduleCommands,
+  build,
   ...utilityCommands,
   ...modCommands,
   ...communityCommands,

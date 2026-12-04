@@ -6,6 +6,7 @@ import { ACTIONS } from '../store.js';
 import { canManage, exchangeCode, fetchGuilds, fetchUser, authorizeUrl } from './auth.js';
 import { safeInviteUrl } from '../invite.js';
 import * as view from './render.js';
+import * as builderView from './renderBuilder.js';
 import * as licenseView from './renderLicense.js';
 import * as admin from './admin.js';
 import * as siteModule from './site.js';
@@ -26,6 +27,8 @@ import { truncate } from '../util/format.js';
 import { applyForm as applyAutomationForm } from '../automation/config.js';
 import { pollGuildFeed, publishPost } from '../services/websiteFeed.js';
 import { MessageError, sendToChannel } from '../services/messages.js';
+import { buildBlueprint } from '../services/builder.js';
+import { applyBlueprint } from '../services/builderApply.js';
 import * as renderAppeal from './renderAppeal.js';
 import { appealIsOpen, postAppealToModmail } from '../services/appeals.js';
 import { modmailStaffChannel } from '../services/modmail.js';
@@ -808,7 +811,7 @@ export function startDashboard(client) {
     // anywhere. A path is not a URL, but a whitelist costs nothing.
     const pages = new Set([
       'activation', 'moderation', 'username', 'community', 'automations',
-      'modmail', 'website', 'scheduled', 'scan', 'send', 'logs', 'cases', 'appeals', 'rules',
+      'modmail', 'website', 'scheduled', 'scan', 'send', 'logs', 'cases', 'appeals', 'rules', 'builder',
     ]);
     if (!/^\d{17,20}$/.test(guildId) || !pages.has(page)) return res.redirect('/guilds');
     return res.redirect(`/g/${guildId}/${page}`);
@@ -1069,6 +1072,42 @@ export function startDashboard(client) {
     config.tickets.logChannelId = req.guild.channels.cache.has(str(body, 'ticketLogChannelId'))
       ? str(body, 'ticketLogChannelId')
       : null;
+
+    // Level roles: read the fixed rows, keep only roles that still exist, and
+    // store ascending so the ladder logic does not need to sort on every message.
+    config.levels = config.levels ?? {};
+    config.levels.enabled = bool(body, 'levelsEnabled');
+    const ladder = [];
+    for (const level of [5, 10, 15, 20, 30, 40, 50, 75]) {
+      const roleId = str(body, `levelRole_${level}`);
+      if (roleId && req.guild.roles.cache.has(roleId)) {
+        ladder.push({ level, roleId });
+      }
+    }
+    config.levels.roles = ladder.sort((a, b) => a.level - b.level);
+
+    // Custom commands. Names are normalised to lowercase and de-duplicated: two
+    // triggers that differ only by case would be one command to every member and
+    // two to the matcher, which is the worst of both.
+    config.customCommandsEnabled = bool(body, 'customCommandsEnabled');
+    config.customCommandPrefix = (text('customCommandPrefix', 4) || '!').trim() || '!';
+    const commands = [];
+    const seen = new Set();
+    for (const index of ['1', '2', '3', '4']) {
+      const name = text(`cmdName${index}`, 32).toLowerCase().replace(/[^a-z0-9_-]/g, '');
+      const response = text(`cmdReply${index}`, 1800);
+      if (!name || !response || seen.has(name)) continue;
+      seen.add(name);
+      const cooldown = Number.parseInt(str(body, `cmdCooldown${index}`), 10);
+      commands.push({
+        name,
+        response,
+        cooldownSeconds: Number.isFinite(cooldown) ? Math.max(0, Math.min(3600, cooldown)) : 5,
+        roleIds: [],
+        channelIds: [],
+      });
+    }
+    config.customCommands = commands;
 
     client.store.touchGuild(req.guild.id);
     res.redirect(`/g/${req.guild.id}/community?ok=${encodeURIComponent('Community settings saved.')}`);
@@ -1745,6 +1784,137 @@ export function startDashboard(client) {
         ? ' The leave rule is on but no roles are ticked, so it will not act yet.'
         : '';
     return back(`ok=${encodeURIComponent(`Saved.${warn}`)}`);
+  });
+
+  // ---- Build a server ------------------------------------------------------
+  //
+  // Three routes rather than one: preview is a pure plan and changes nothing,
+  // apply is the only one that touches Discord, and the result page lists every
+  // step so a partial build is readable instead of a bare "done".
+  app.get('/g/:id/builder', requireSession, requireGuild, requireLicense, (req, res) => {
+    res.send(
+      render(
+        builderView.builderPage({
+          user: req.session,
+          guild: req.guild,
+          flash: flashOf(req),
+          input: req.query.name
+            ? {
+                name: String(req.query.name),
+                description: String(req.query.description ?? ''),
+                members: String(req.query.members ?? ''),
+                purpose: String(req.query.purpose ?? ''),
+              }
+            : null,
+        }),
+        req,
+      ),
+    );
+  });
+
+  app.post('/g/:id/builder/preview', requireSession, requireGuild, requireLicense, async (req, res) => {
+    const input = {
+      name: str(req.body, 'name'),
+      description: str(req.body, 'description'),
+      members: str(req.body, 'members'),
+      purpose: str(req.body, 'purpose'),
+      tickets: req.body?.tickets === 'on',
+      resources: req.body?.resources === 'on',
+      voice: req.body?.voice === 'on',
+      icon: req.body?.icon === 'on',
+    };
+
+    if (!input.name) {
+      return res.send(
+        render(
+          builderView.builderPage({
+            user: req.session,
+            guild: req.guild,
+            input,
+            error: 'Give the server a name first.',
+          }),
+          req,
+        ),
+      );
+    }
+
+    const plan = buildBlueprint({
+      name: input.name,
+      description: input.description,
+      members: Number(input.members) || 100,
+      purpose: input.purpose || undefined,
+      features: {
+        tickets: input.tickets,
+        voice: input.voice,
+        // A resources role is only meaningful if the server wants the leave rule.
+        resources: input.resources,
+      },
+    });
+
+    res.send(
+      render(
+        builderView.builderPage({
+          user: req.session,
+          guild: req.guild,
+          input,
+          plan,
+        }),
+        req,
+      ),
+    );
+  });
+
+  app.post('/g/:id/builder/apply', requireSession, requireGuild, requireLicense, async (req, res) => {
+    const input = {
+      name: str(req.body, 'name'),
+      description: str(req.body, 'description'),
+      members: str(req.body, 'members'),
+      purpose: str(req.body, 'purpose'),
+      tickets: req.body?.tickets !== 'off',
+      resources: req.body?.resources !== 'off',
+      voice: req.body?.voice !== 'off',
+      icon: req.body?.icon !== 'off',
+    };
+
+    if (!input.name) {
+      return res.redirect(`/g/${req.guild.id}/builder?err=${encodeURIComponent('The server name went missing. Try again.')}`);
+    }
+
+    const plan = buildBlueprint({
+      name: input.name,
+      description: input.description,
+      members: Number(input.members) || 100,
+      purpose: input.purpose || undefined,
+      features: {
+        tickets: input.tickets,
+        voice: input.voice,
+        resources: input.resources,
+      },
+    });
+
+    // Discord's rate limits apply to channels too, and a full build can take
+    // longer than a browser will wait for a navigation. The response is sent only
+    // once the work is finished, so the owner sees the real result rather than a
+    // spinner that never resolves.
+    const result = await applyBlueprint({
+      client,
+      guild: req.guild,
+      plan,
+      actor: { id: req.session.userId, tag: req.session.username },
+      icon: input.icon,
+    });
+
+    res.send(
+      render(
+        builderView.builderResultPage({
+          user: req.session,
+          guild: req.guild,
+          plan,
+          result,
+        }),
+        req,
+      ),
+    );
   });
 
   // Cases are the server's own records, not a feature surface, and the privacy

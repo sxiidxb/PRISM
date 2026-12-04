@@ -73,6 +73,16 @@ p.sub{color:var(--muted);margin:0 0 24px}
 .pill.on{color:#0a1b10;background:var(--green);border-color:var(--green)}
 .pill.off{background:#2b2321}
 .pill.warn{color:#2a1c04;background:var(--amber);border-color:var(--amber)}
+.pill.ok{color:#0a1b10;background:var(--green);border-color:var(--green)}
+.two-col{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px}
+.swatch{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
+.rules-preview{white-space:pre-wrap;font:13px/1.65 ui-monospace,SFMono-Regular,Menlo,monospace;background:#0d1117;border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 10px;color:#dbe4ee}
+.step-list{margin:0;padding-left:20px;font-size:14px;line-height:1.7}
+.step-list li{margin-bottom:2px}
+.ladder{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.ladder-row{margin:0}
+.cmd-row{border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px;background:rgba(255,255,255,.015)}
+.cmd-row .row{display:grid;grid-template-columns:1fr 150px;gap:12px}
 .tabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 24px}
 .tabs a{padding:8px 14px;border-radius:999px;color:var(--muted);border:1px solid transparent;font-size:14px}
 .tabs a:hover{background:var(--card2);text-decoration:none}
@@ -180,6 +190,60 @@ const check = (name, label, checked) =>
 const field = (label, control, hint) =>
   `<label class="field"><span>${esc(label)}</span>${control}${hint ? `<span class="muted">${esc(hint)}</span>` : ''}</label>`;
 
+/**
+ * One custom command row.
+ *
+ * Four fixed rows, for the same reason as the level ladder: this changes rarely,
+ * and a page that needs JavaScript to add a row is a page that breaks. The
+ * response is a textarea because most of these are a paragraph of rules or a
+ * price list.
+ */
+function customCommandEditor(index, command = null) {
+  return `<div class="cmd-row">
+    <div class="row">
+      <label class="field" style="margin:0">
+        <span>Trigger</span>
+        <input type="text" name="cmdName${index}" maxlength="32" placeholder="rules" value="${esc(command?.name ?? '')}">
+      </label>
+      <label class="field" style="margin:0">
+        <span>Cooldown (seconds)</span>
+        <input type="number" name="cmdCooldown${index}" min="0" max="3600" value="${esc(command?.cooldownSeconds ?? 5)}">
+      </label>
+    </div>
+    <label class="field">
+      <span>Reply</span>
+      <textarea name="cmdReply${index}" rows="3" maxlength="1800" placeholder="Read #rules before posting.">${esc(command?.response ?? '')}</textarea>
+    </label>
+  </div>`;
+}
+
+/**
+ * A small editor for the level ladder.
+ *
+ * Eight fixed rows rather than a dynamic add button: a dashboard page should not
+ * need JavaScript for something that changes twice a year, and eight is more rungs
+ * than anyone actually uses. Empty rows are ignored on save, so clearing a row is
+ * how you delete a rung.
+ */
+function levelRoleEditor(roles, ladder = []) {
+  const byLevel = new Map(ladder.map((entry) => [Number(entry.level), entry.roleId]));
+  const rows = [5, 10, 15, 20, 30, 40, 50, 75]
+    .map(
+      (level) => `<div class="ladder-row">
+      <label class="field" style="margin:0">
+        <span>Level ${level}</span>
+        <select name="levelRole_${level}">
+          <option value="">- nothing -</option>
+          ${optionList(roles, byLevel.get(level) ?? '')}
+        </select>
+      </label>
+    </div>`,
+    )
+    .join('');
+
+  return `<div class="ladder">${rows}</div>`;
+}
+
 function nav(guildId, active, { locked = false } = {}) {
   // While a server is switched off there is nothing to navigate to, so the tab
   // bar collapses to the one page that still works.
@@ -198,6 +262,7 @@ function nav(guildId, active, { locked = false } = {}) {
         ['scheduled', 'Scheduled'],
         ['scan', 'Server scan'],
         ['rules', 'Rules'],
+        ['builder', 'Build server'],
         ['send', 'Send message'],
         ['logs', 'Logs'],
         ['cases', 'Cases'],
@@ -687,7 +752,34 @@ ${flashHtml(flash)}
       ${field('Staff role', `<select name="ticketStaffRoleId"><option value="">— none —</option>${optionList(roles, tickets.staffRoleId)}</select>`, 'Who can see every ticket.')}
       ${field('Category', `<select name="ticketCategoryId"><option value="">— server root —</option>${optionList(categories, tickets.categoryId)}</select>`, 'Where ticket channels appear.')}
     </div>
-    ${field('Transcript channel', `<select name="ticketLogChannelId"><option value="">— none —</option>${optionList(channels, tickets.logChannelId)}</select>`, 'Closed tickets send an HTML transcript here, then the channel is removed.')}
+    ${field('Transcript channel', `<select name="ticketLogChannelId"><option value="">- none -</option>${optionList(channels, tickets.logChannelId)}</select>`, 'Closed tickets send an HTML transcript here, then the channel is removed.')}
+  </section>
+
+  <section class="form">
+    <h2>Level roles</h2>
+    <p class="hint">Earn a role by chatting. Only the highest role earned is kept, so a long-standing member does not wear the whole ladder. Turn on Pulse under Modules for XP to be counted.</p>
+    <div class="checks">${check('levelsEnabled', 'Give level roles', config.levels?.enabled !== false)}</div>
+    ${levelRoleEditor(roles, config.levels?.roles ?? [])}
+  </section>
+
+  <section class="form">
+    <h2>Custom commands</h2>
+    <p class="hint">Type a prefix and get a saved reply. This is a text shortcut, not a script: it cannot run commands or change anything. Placeholders: {user} {name} {server} {count} {channel} {args}</p>
+    <div class="checks">${check('customCommandsEnabled', 'Enable custom commands', config.customCommandsEnabled === true)}</div>
+    ${field(
+      'Prefix',
+      `<input type="text" name="customCommandPrefix" maxlength="4" value="${esc(config.customCommandPrefix ?? '!')}">`,
+      'One or two characters. The default is !',
+    )}
+    <div class="row">
+      <div>${customCommandEditor('1', config.customCommands?.[0])}</div>
+      <div>${customCommandEditor('2', config.customCommands?.[1])}</div>
+    </div>
+    <div class="row">
+      <div>${customCommandEditor('3', config.customCommands?.[2])}</div>
+      <div>${customCommandEditor('4', config.customCommands?.[3])}</div>
+    </div>
+    <p class="hint">Empty rows are removed. To change a trigger, edit it here and save; the command is matched by name.</p>
   </section>
 
   <div class="actions"><button class="btn" type="submit">Save community settings</button></div>

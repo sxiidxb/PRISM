@@ -48,12 +48,39 @@ export async function onMessageCreate(client, message) {
     await maybeAutoRespond(message, config);
   }
 
+  // Custom commands have their own switch (`customCommandsEnabled`) rather than
+  // riding on the autoresponder module: a server may want canned answers without
+  // a prefix parser watching every message.
+  if (config.customCommandsEnabled) {
+    const { runCustomCommand } = await import('../services/customCommands.js');
+    await runCustomCommand(message, config).catch(() => null);
+  }
+
   if (config.modules.pulse && !message.author.bot) {
     const result = grantXp(client.store, message.guildId, message.author.id);
     if (result.leveledUp) {
       message.channel
         .send({ content: `🎉 <@${message.author.id}> reached level **${result.level}**!`, allowedMentions: { users: [message.author.id] } })
         .catch(() => {});
+
+      // The role ladder is the part people actually care about: a level that
+      // grants nothing is a number. A failure here must not swallow the
+      // announcement above, so it is reported separately and quietly.
+      if (config.levels?.enabled !== false && config.levels?.roles?.length) {
+        const member =
+          message.member ?? (await message.guild.members.fetch(message.author.id).catch(() => null));
+        if (member) {
+          const { applyLevelRoles } = await import('../services/levels.js');
+          const applied = await applyLevelRoles(member, config, result.level).catch(() => null);
+          if (applied?.errors?.length) {
+            const { error: logError } = await import('../util/log.js');
+            logError(
+              `Level roles failed in ${message.guildId} for ${message.author.id}`,
+              applied.errors.map((entry) => entry.message).join('; '),
+            );
+          }
+        }
+      }
     }
   }
 

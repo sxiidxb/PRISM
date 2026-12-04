@@ -59,6 +59,11 @@ export async function onInteractionCreate(client, interaction) {
       await handleSayModal(interaction, client);
       return;
     }
+    if (interaction.customId.startsWith('prism:build:modal')) {
+      const { handleBuildModal } = await import('../commands/build.js');
+      await handleBuildModal(interaction, client);
+      return;
+    }
     const handled = await handleModmailComponent(interaction, client);
     if (handled) return;
     return;
@@ -90,6 +95,13 @@ export async function onInteractionCreate(client, interaction) {
     if (interaction.customId === 'prism:verify') {
       const { handleVerifyButton } = await import('./verifyButton.js');
       await handleVerifyButton(interaction, client);
+      return;
+    }
+
+    if (interaction.customId.startsWith('prism:build:go')) {
+      const [, , , decision] = interaction.customId.split(':');
+      const { handleBuildButton } = await import('../commands/build.js');
+      await handleBuildButton(interaction, client, decision);
       return;
     }
 

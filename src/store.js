@@ -125,6 +125,16 @@ export const DEFAULT_GUILD_CONFIG = Object.freeze({
 
   autorole: { enabled: false, roleIds: [] },
 
+  // The XP ladder's rewards. Separate from `autorole`, which is granted on join:
+  // these are earned, and reaching a higher one replaces the lower one rather
+  // than stacking.
+  levels: {
+    enabled: true,
+    announce: true,
+    // `{ level, roleId }`. Empty means levels are cosmetic, which is fine.
+    roles: [],
+  },
+
   verification: {
     enabled: false,
     roleId: null,
@@ -218,6 +228,12 @@ export const DEFAULT_GUILD_CONFIG = Object.freeze({
   },
 
   autoresponders: [],
+
+  // Text-trigger commands like `!rules`. Opt-in separately from `spark` so
+  // turning on autoresponders does not silently turn on a prefix parser.
+  customCommandsEnabled: false,
+  customCommandPrefix: '!',
+  customCommands: [],
 
   createdAt: null,
   updatedAt: null,
