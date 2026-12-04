@@ -66,6 +66,14 @@ const PAGES = new Set([
 /** GitHub Pages plumbing that must never be served as content. */
 const NEVER = new Set(['CNAME', '.nojekyll']);
 
+/**
+ * Paths the dashboard owns, even if a file of the same name is dropped into
+ * site/. `/dashboard.html` is a route that checks the session and sends a
+ * signed-in person to their servers; a static file with that name would shadow
+ * it and always look signed out.
+ */
+const ROUTE_OWNED = new Set(['dashboard.html']);
+
 /** True when the site folder is present and looks complete enough to serve. */
 export function siteAvailable(dir = SITE_DIR) {
   return existsSync(path.join(dir, 'index.html'));
@@ -106,6 +114,9 @@ export function resolveSiteFile(urlPath, dir = SITE_DIR) {
   }
 
   // Two shapes are allowed: a known top-level page, or a file under assets/.
+  // A name the dashboard owns is always left for the dashboard.
+  if (ROUTE_OWNED.has(relative)) return { file: null, reason: 'owned by the dashboard' };
+
   const isPage = parts.length === 1 && PAGES.has(relative);
   const isAsset = parts[0] === 'assets' && parts.length > 1;
   if (!isPage && !isAsset) return { file: null, reason: 'not a site path' };

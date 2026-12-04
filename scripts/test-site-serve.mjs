@@ -133,7 +133,21 @@ const ok = (label) => {
   assert.ok(resolveSiteFile('/questions.html', dir).file);
   assert.ok(resolveSiteFile('/assets/x.png', dir).file);
   assert.match(describeSite(dir), /serving/i);
-  ok('a minimal site folders serves its pages and assets');
+  ok('a minimal site folder serves its pages and assets');
+}
+
+// ------------------------------------ a file cannot shadow a dashboard route
+{
+  const dir = mkdtempSync(path.join(tmpdir(), 'prism-shadow-'));
+  writeFileSync(path.join(dir, 'index.html'), '<!doctype html>');
+  // If someone drops this into site/, the static file must still lose to the
+  // route: the route checks the session, the file would always look signed out.
+  writeFileSync(path.join(dir, 'dashboard.html'), '<!doctype html><title>wrong</title>');
+
+  const resolved = resolveSiteFile('/dashboard.html', dir);
+  assert.equal(resolved.file, null, 'the dashboard route keeps the name');
+  assert.equal(resolved.reason, 'owned by the dashboard');
+  ok('a dashboard.html in the site folder cannot shadow the real route');
 }
 
 // ------------------------------------------------------- the policy itself
