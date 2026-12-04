@@ -89,20 +89,38 @@ export function installedPayload({ guildName = 'this server', dashboardUrl = nul
  */
 export async function postInstalledNotice({ guild, me = null, dashboardUrl = null }) {
   try {
-    const bot = me ?? guild?.members?.me ?? null;
-    const channel = pickNoticeChannel(guild, bot);
-    if (!channel) {
-      return { posted: false, reason: 'No channel I can post in. The bot itself is still added.' };
+    // Right after a join the member cache is not necessarily populated, and
+    // `permissionsFor(null)` would make every channel look unwritable. Ask Discord
+    // once rather than giving up.
+    let bot = me ?? guild?.members?.me ?? null;
+    if (!bot && typeof guild?.members?.fetchMe === 'function') {
+      bot = await guild.members.fetchMe().catch(() => null);
     }
 
-    const payload = installedPayload({
-      guildName: guild?.name ?? 'this server',
-      dashboardUrl,
-      memberCount: guild?.memberCount ?? null,
-    });
+    const build = () =>
+      installedPayload({
+        guildName: guild?.name ?? 'this server',
+        dashboardUrl,
+        memberCount: guild?.memberCount ?? null,
+      });
 
-    const message = await channel.send(payload);
-    return { posted: true, channelId: channel.id, channelName: channel.name, messageId: message?.id ?? null };
+    const sendIn = async (channel) => {
+      const message = await channel.send(build());
+      return { posted: true, channelId: channel.id, channelName: channel.name, messageId: message?.id ?? null };
+    };
+
+    const channel = pickNoticeChannel(guild, bot);
+    if (channel) return await sendIn(channel);
+
+    // The channel cache can still be empty a moment after a join. One fetch is
+    // cheap and turns "nowhere to post" into a real answer.
+    if (typeof guild?.channels?.fetch === 'function') {
+      await guild.channels.fetch().catch(() => null);
+    }
+    const retry = pickNoticeChannel(guild, bot);
+    if (retry) return await sendIn(retry);
+
+    return { posted: false, reason: 'No channel I can post in. The bot itself is still added.' };
   } catch (err) {
     logError('Could not post the install notice', err);
     return { posted: false, reason: err?.message ?? String(err) };

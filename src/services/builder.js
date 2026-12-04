@@ -226,7 +226,7 @@ export function buildBlueprint(input = {}) {
   // function is the only way a plan is made and the dashboard calls it directly.
   // A name that collides with a channel the plan already has is dropped rather
   // than created twice - the dedupe below does that.
-  const requested = splitChannelList(Array.isArray(input.extraChannels) ? input.extraChannels : []);
+  const requested = splitChannelList(input.extraChannels ?? []);
 
   const purpose =
     PURPOSES.find((entry) => entry.key === input.purpose) ?? guessPurpose(`${input.purpose ?? ''} ${description}`);

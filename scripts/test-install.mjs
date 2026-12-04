@@ -174,4 +174,24 @@ function fakeGuild({ channels, systemChannel = null, name = 'Quiet Corner', memb
   ok('OWNER_DISCORD_ID and DASHBOARD_BASE_URL still override every default');
 }
 
+{
+  // On a real join the member cache is often empty, so the bot's own member object
+  // has to be fetched once or every channel looks unwritable.
+  const general = channel('general');
+  general.send = async (payload) => {
+    general.sent.push(payload);
+    return { id: 'msg-2' };
+  };
+  const guild = fakeGuild({ channels: [general], memberCount: 5 });
+  guild.members = {
+    me: null,
+    fetchMe: async () => ({ id: '999', permissions: { has: () => true } }),
+  };
+
+  const report = await postInstalledNotice({ guild });
+  assert.equal(report.posted, true, 'the notice still goes out when the cache is cold');
+  assert.equal(general.sent.length, 1);
+  ok('a cold member cache is fetched instead of silently skipping the notice');
+}
+
 console.log(`\n${passed} checks passed.`);
