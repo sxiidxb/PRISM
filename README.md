@@ -1,8 +1,11 @@
 # PRISM
 
-A Discord moderation bot: message scanning for CSAM codewords and explicit NSFW, a
-username shield, a join gate, audit logging, welcome/auto-role/verification, tickets,
-activity points and a web dashboard.
+A Discord bot that replaces the pile of single-purpose ones: message scanning for CSAM
+codewords and explicit NSFW, a username shield, a join gate, audit logging,
+welcome/auto-role/verification, tickets, ModMail, giveaways with a host-controlled spinner
+wheel, ban appeals, a rules reader that turns your own rules into real checks, an automatic
+server builder, XP with level roles, counting, suggestions, custom commands and a web
+dashboard.
 
 **The owner controls every server.** Adding PRISM to a server does not start it. A
 server manager sends an activation request from the dashboard; the PRISM owner
@@ -19,9 +22,9 @@ form are locked.
 | --- | --- | --- |
 | **Shield** | CSAM/NSFW automod, username shield, join gate, `/ban` `/kick` `/timeout` `/clear`, audit logging | On |
 | **Onboarding** | Welcome/goodbye, auto-roles, button verification, `/rolepanel` | On |
-| **Pulse** | Message XP, levels, `/rank`, `/leaderboard` | Off |
+| **Pulse** | Message XP, levels, `/rank`, `/leaderboard`, level roles | Off |
 | **Desk** | `/ticket-setup` panel, private ticket channels, close button | Off |
-| **Spark** | `/poll` `/remind` `/announce` `/userinfo` `/serverinfo` `/avatar`, auto-responders | On |
+| **Spark** | `/poll` `/remind` `/announce` `/userinfo` `/serverinfo` `/avatar`, auto-responders, custom commands | On |
 | **Stream** | Twitch/YouTube/RSS feeds | Not built yet |
 
 Module defaults are per server and only matter once the server is active.
@@ -138,6 +141,62 @@ still waits for the owner to approve it, which is the consent gate.
 
 ---
 
+## Building a server
+
+`/prism-build` and the dashboard **Build server** tab do the same thing: take a name, a
+purpose and a rough member count, and create the roles, categories, channels, rules text,
+ticket panel and icon for a whole server.
+
+Three things make it worth using rather than a novelty:
+
+- **Size is an input, not decoration.** Under 250 people gets the lean skeleton, 250–2,000
+  adds the optional rooms, over 2,000 adds more still. A 60-person server with forty
+  channels is unusable, so the plan thins out.
+- **It is re-runnable.** Anything whose name already exists is reused, never duplicated, so
+  pressing Build twice — or after a half-finished run — does not leave two `#general`s.
+- **It wires what it builds.** Tickets, welcome, logs, verification, autorole, the rules
+  channel, counting and suggestions are pointed at the channels that actually got created.
+  Config is written last, so a channel that failed to create is never recorded as a target.
+
+The icon is a **monogram**, drawn locally from the server name: two initials on a gradient
+picked from a hash of that name, encoded as a real PNG. There is no image model here, so it
+cannot draw artwork from a description — the dashboard says so rather than shipping a stock
+photo. If you already have a logo, pass `logo:<url>` to `/prism-build` and that is used.
+
+The rules text is written so the rules reader recognises it. After a build, open **Rules**,
+read the quoted lines, and tick the ones you agree with — the builder deliberately does not
+confirm them for you.
+
+---
+
+## Rules that are actually enforced
+
+Point PRISM at your rules channel and it extracts the lines it can enforce, quoting each
+one so you can see what it matched. Nothing is switched on by extraction; only ticking a
+box and saving writes config.
+
+| Rule it recognises | What it does once confirmed |
+| --- | --- |
+| No NSFW | the existing NSFW scan, plus the ban floor |
+| No advertising or DM soliciting | the advertising filter |
+| No spam or flooding | spam, caps, duplicate and mass-mention checks |
+| No links or invites | invite and link filtering |
+| No harassment or drama | tone checks, flagged to staff |
+| Take resources, leave, cannot return | **the leave gate** |
+
+The leave gate is the one worth explaining. Name the roles that count as "took the
+resources", and leaving the server while holding one is a ban with the reason given.
+Rejoining is refused. If a ban fails, it is recorded as a failed action rather than a
+success, and the ban is retried on rejoin.
+
+The gate stays **off** until at least one role is named, because an empty list would either
+ban everyone or ban nobody, and both are worse than doing nothing.
+
+Lines it reads but cannot enforce — tone, "be nice", jurisdiction — are listed as *read,
+not enforceable* rather than quietly dropped.
+
+---
+
 ## Giveaways with a spinner wheel
 
 `/giveaway prize:<text> minutes:<n> [winners:<n>] [required_role:@role]` posts a message
@@ -182,6 +241,34 @@ Now, before the ban is applied, PRISM DMs the reason, the case number, and a lin
 
 Links last 30 days. If the person's DMs are closed the appeal row is still created, so
 staff can paste the link to them by another route.
+
+---
+
+## Levels, counting, suggestions and custom commands
+
+Four small features that together cover most of what people install a second bot for.
+
+**Level roles.** Reach a level, get the role. Only the **highest** earned role is kept, so a
+long-standing member ends up with Gold rather than Bronze, Silver and Gold at once. Roles
+outside the ladder are never touched. If the bot cannot manage a role above its own, the
+level-up still announces and the failure is logged instead of swallowed.
+
+**Counting.** Number the channel. A wrong number is deleted and the count restarts — leaving
+it in place is what breaks the game. The same person cannot count twice in a row. Edits are
+checked too, so editing a correct number into a wrong one is caught. The configured channel
+id is the on/off switch; a server that never set one has no messages inspected.
+
+**Suggestions.** A message in the suggestion channel becomes an embed with up/down reaction
+votes, and the bot's own reactions are not counted as votes. `/suggestion message:<link or
+id> decision:approve|decline` records the outcome and posts it back to the channel, so the
+person who made the idea gets an answer. It never auto-approves on a vote count: a rally of
+friends is not a decision.
+
+**Custom commands.** `!rules` with a saved reply, per-server prefix, a per-command cooldown
+keyed by **channel** (not by user, or ten people fire the same fifty-line reply ten times),
+and optional role/channel scoping. Text in, text out — a custom command cannot run a
+command or change a member, because a user-writable store that can execute things is a
+remote control for whoever gets into the dashboard.
 
 ---
 
@@ -248,8 +335,19 @@ src/licensing.js           activation state, owner check, requests
 src/dashboard/server.js    Express app, OAuth, routes, gating
 src/dashboard/render.js    shared layout and page templates
 src/dashboard/renderLicense.js  locked and activation pages
+src/dashboard/renderBuilder.js  the server builder form, plan and result
 src/dashboard/admin.js     owner panel: activate by id or name, requests, audit
 src/dashboard/site.js      serves site/ from the same origin as the dashboard
+src/services/builder.js    pure server plan: roles, channels, rules text
+src/services/builderApply.js  the only writer: idempotent, wires config last
+src/services/icon.js       monogram PNG, drawn locally
+src/services/rules.js      rule extraction and the enforceable set
+src/services/rejoin.js     leave-for-resources ban and rejoin refusal
+src/services/levels.js     XP, the level ladder, highest-earned-wins
+src/services/counting.js   the counting state machine
+src/services/suggestions.js  suggestion embeds, votes, decisions
+src/services/customCommands.js  prefix matching, scoping, cooldowns
+src/site/featureList.js    the generated feature page
 src/services/keepalive.js  self-ping and login retry, for staying online
 src/handlers/              message, member, interaction handling
 src/commands/              slash commands, grouped by module
@@ -260,7 +358,11 @@ site/                      the public site, served by the bot at /
 ## Checks
 
 ```sh
-node scripts/test-csrf.mjs       # every dashboard form renders a real token
-node scripts/test-deletion.mjs   # case deletion and guild purge
+node scripts/run-tests.mjs        # every suite; currently 27
+node scripts/build-features.mjs   # regenerate site/features.html from source
 node scripts/check-links.mjs http://localhost:4321 /
 ```
+
+`site/features.html` is generated, not written by hand. Adding a command or an automation
+and re-running the build is the whole process, which is what keeps the public feature list
+from claiming something the bot does not do.

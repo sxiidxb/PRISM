@@ -151,6 +151,17 @@ const HELP_PAGES = {
       '`/stats` - what PRISM has caught this week\n\n' +
       'Staff also get `/mm-reply`, `/mm-areply`, `/mm-snippet` and `/mm-close` for ModMail.',
   },
+  growing: {
+    title: 'Setting up and growing a server',
+    body:
+      '`/prism-build` - describe a server and PRISM builds the roles, channels, rules text, ticket panel ' +
+      'and icon. You see the plan before anything is created, and running it twice reuses what already exists.\n\n' +
+      '`/giveaway` - a timed giveaway with a spinner wheel. You spin first, then choose whether to announce ' +
+      'the winner. Both choices are final, so a decided wheel cannot be flipped back.\n\n' +
+      '`/suggestion` - approve or decline a suggestion in the suggestions channel, with the vote count ' +
+      'attached. Votes are a signal; a person decides.\n\n' +
+      'Level roles, counting and custom commands are set up on the **Community** page of the dashboard.',
+  },
 };
 
 function helpView(page) {
@@ -175,6 +186,7 @@ function helpView(page) {
     embed,
     components: [
       row(pageButton('overview', 'Overview'), pageButton('setup', 'Quick setup'), pageButton('commands', 'Commands')),
+      row(pageButton('growing', 'Build and grow')),
       linkRow(
         linkButton('Open dashboard', `${env.dashboardBaseUrl}/dashboard`),
         SUPPORT_SERVER ? linkButton('Support server', SUPPORT_SERVER) : null,

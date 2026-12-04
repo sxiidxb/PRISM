@@ -34,7 +34,7 @@
 
   <main id="main">
     <h1>Questions</h1>
-    <p class="updated">Last updated 3 December 2026</p>
+    <p class="updated">Last updated 4 December 2026</p>
 
     <p class="lead">
       The things people ask before they add PRISM, answered without the sales voice.
@@ -53,6 +53,7 @@
       <ul>
         <li><a href="#start">Getting started</a></li>
         <li><a href="#safety">Keeping the server safe</a></li>
+        <li><a href="#setup">Setting up a server</a></li>
         <li><a href="#data">Your data</a></li>
         <li><a href="#orders">Custom orders</a></li>
         <li><a href="#trouble">When something goes wrong</a></li>
@@ -250,6 +251,31 @@
     </details>
 
     <details>
+      <summary>Can members earn roles, run their own commands or suggest things?</summary>
+      <p>
+        Yes, and each is off until you set it up on the <b>Community</b> page.
+      </p>
+      <p>
+        <b>Level roles</b> reward chatting: reach a level and get a role, with only the highest
+        earned one kept so a long-standing member does not end up wearing the whole ladder.
+      </p>
+      <p>
+        <b>Counting</b> runs a channel where each message is the next number. A wrong number is
+        deleted and the count starts again, and one person cannot count twice in a row.
+      </p>
+      <p>
+        <b>Suggestions</b> turn a message into a voted embed, and a staff member records the
+        decision with <code>/suggestion</code> so the person who made it gets an answer. Votes
+        are a signal, never an automatic yes.
+      </p>
+      <p>
+        <b>Custom commands</b> are saved replies like <code>!rules</code>, with a per-server
+        prefix and a cooldown so one trigger cannot flood a channel. They are text in, text out:
+        a custom command cannot run a command or change a member.
+      </p>
+    </details>
+
+    <details>
       <summary>What happens to someone who is banned?</summary>
       <p>
         Before the ban lands, PRISM messages them the reason, the case number and a link to
@@ -278,12 +304,57 @@
     </details>
 
     <details>
+      <summary>What does "read your rules" actually mean?</summary>
+      <p>
+        Point PRISM at your rules channel and it looks for the rules it can enforce — no NSFW,
+        no advertising, no spam, no links, no harassment, and the one most servers enforce by
+        hand: take the resources, leave, and you cannot come back.
+      </p>
+      <p>
+        Each match is shown as a quote of your own line, next to the switch that would enforce
+        it. Nothing turns on by itself. You tick the ones you agree with and save; the rest stay
+        off. Lines it reads but cannot enforce are listed as read, not enforceable, rather than
+        silently ignored.
+      </p>
+      <p>
+        The ban-on-leave rule stays off until you name at least one role that counts as taking
+        the resources, because an empty list would either ban everyone or ban nobody.
+      </p>
+    </details>
+
+    <h2 id="setup">Setting up, and replacing another bot</h2>
+
+    <details>
+      <summary>Can it build the server for me?</summary>
+      <p>
+        Yes. Run <code>/prism-build</code> or open <b>Build server</b> in the dashboard and
+        describe what you want: a name, what it is for, and roughly how many people will join.
+        PRISM makes the roles, categories, channels, rules text and ticket panel, then wires
+        tickets, welcome, logs and the rules channel to what it actually created.
+      </p>
+      <p>
+        The size you give it changes the result. A small server gets a lean set of channels; a
+        large one gets more rooms. It is safe to run twice: anything whose name already exists is
+        reused, never duplicated, so a half-finished build can be finished later.
+      </p>
+      <p>
+        One honest limit: the icon is a monogram drawn from the server name, not artwork. There
+        is no image model in PRISM, so it cannot draw a mascot from a description. If you already
+        have a logo, you can pass its link and that is used instead.
+      </p>
+    </details>
+
+    <details>
       <summary>Does it replace my current bot?</summary>
       <p>
         It can, and it is built to move in without your members noticing. PRISM covers
-        moderation, tickets and ModMail, levels, welcome messages, starboard, sticky notes,
-        auto-threads, giveaways and scheduled posts. Those are the jobs most servers use several
-        bots for.
+        moderation, tickets and ModMail, levels with level roles, welcome messages, starboard,
+        sticky notes, auto-threads, giveaways, scheduled posts, custom commands, counting and
+        suggestions. Those are the jobs most servers use several bots for.
+      </p>
+      <p>
+        There is a <a href="features.html">generated list of every feature</a> that is read
+        straight from the bot's own code, so it cannot claim something that is not there.
       </p>
       <p>
         If you want the changeover handled for you, that is a custom order: your existing setup
