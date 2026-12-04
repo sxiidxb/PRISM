@@ -51,6 +51,7 @@ const CONTENT_TYPES = new Map([
  */
 const PAGES = new Set([
   'index.html',
+  'features.html',
   'questions.html',
   'terms.html',
   'privacy.html',

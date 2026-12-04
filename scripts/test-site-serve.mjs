@@ -9,7 +9,7 @@
 //
 // Run: node scripts/test-site-serve.mjs
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
@@ -162,14 +162,24 @@ const ok = (label) => {
   ok('the site policy is same-origin only');
 }
 
-// ------------------------------------- the shipped folder has the pages we link
+// ------------------------------------- every page in the folder is served
 {
-  const pages = ['index.html', 'questions.html', 'terms.html', 'privacy.html', 'install.html'];
-  for (const page of pages) {
+  // Derived, not hard-coded: a new page that is not added to the server's
+  // allow-list is a 404 on the bot-served site while working perfectly on GitHub
+  // Pages, which is the kind of split-brain that takes a while to notice. Walking
+  // the folder means adding a page is enough.
+  const htmlFiles = readdirSync(SITE_DIR).filter((name) => name.endsWith('.html'));
+  assert.ok(htmlFiles.length >= 5, 'the shipped site has its pages');
+
+  for (const page of htmlFiles) {
+    // The dashboard stub deliberately loses to the real route on this origin; it
+    // exists for the static host. Everything else must be servable here.
+    if (page === 'dashboard.html') continue;
     const resolved = resolveSiteFile(`/${page}`, SITE_DIR);
     assert.ok(resolved.file, `${page} is present and served`);
   }
-  ok('every page the site links to is present in the shipped folder');
+  assert.ok(resolveSiteFile('/features.html', SITE_DIR).file, 'the generated feature list is served');
+  ok('every page in the shipped folder is on the server allow-list');
 
   // The static copy of the site is what GitHub Pages serves until DNS points at
   // the bot. On that host nothing answers /dashboard.html, so the file is a plain
