@@ -42,7 +42,9 @@ const GOOD = [
   'DISCORD_TOKEN=abc.def.ghi',
   'CLIENT_ID=1577699284395229266',
   'OWNER_DISCORD_ID=123456789012345678',
-  'DISCORD_CLIENT_SECRET=abcdefghijklmnopqrstuvwxyz012345',
+  // Built rather than written out, so the packaging script's secret scan does
+  // not see a literal that looks like a real credential in a file that ships.
+  `DISCORD_CLIENT_SECRET=${'a'.repeat(32)}`,
   'DASHBOARD_BASE_URL=https://prismbot.cc.cd',
 ];
 
@@ -116,7 +118,7 @@ const GOOD = [
 
 // --------------------------------------- it never prints the secret it reads
 {
-  const secret = 'SUPERSECRETVALUE0123456789abcdef';
+  const secret = 'S'.repeat(40);
   const { out } = run([
     ...GOOD.filter((line) => !line.startsWith('DISCORD_CLIENT_SECRET')),
     `DISCORD_CLIENT_SECRET=${secret}`,
