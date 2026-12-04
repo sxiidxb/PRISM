@@ -19,6 +19,7 @@ import {
   requestActivation,
 } from '../licensing.js';
 import { sendVerifyPanel } from '../services/verification.js';
+import { notifyOwnerOfRequest } from '../services/ownerNotify.js';
 import { scanName } from '../detection/username.js';
 import { error, log, warn } from '../util/log.js';
 import { applyForm as applyAutomationForm } from '../automation/config.js';
@@ -540,9 +541,20 @@ export function startDashboard(client) {
    * entry point to reason about, and so a signed-in person never lands on a
    * marketing page by accident.
    */
+  /**
+   * The dashboard's friendly address.
+   *
+   * A server manager should not have to remember whether the dashboard is a
+   * subdomain, a path or a port. `/dashboard.html` is the address printed in the
+   * site's header, its footer and its install page.
+   *
+   * Signing in is the first step of the flow, so a signed-out visitor is sent
+   * into OAuth rather than being shown a page that asks them to click again. A
+   * signed-in visitor goes to their server list.
+   */
   app.get('/dashboard.html', (req, res) => {
     if (req.session) return res.redirect('/guilds');
-    return res.redirect('/dashboard');
+    return res.redirect('/login');
   });
 
   // Without a session `/dashboard` is the sign-in page; `requireSession` sends
@@ -574,10 +586,10 @@ export function startDashboard(client) {
     const { code, state, error: oauthError } = req.query;
 
     if (oauthError) {
-      return res.redirect(`/?err=${encodeURIComponent('Discord denied the sign-in.')}`);
+      return res.redirect(`/dashboard?err=${encodeURIComponent('Discord denied the sign-in.')}`);
     }
     if (!code || !state || !cookies.prism_state || !safeEqual(String(state), cookies.prism_state)) {
-      return res.redirect(`/?err=${encodeURIComponent('Sign-in state did not match. Try again.')}`);
+      return res.redirect(`/dashboard?err=${encodeURIComponent('Sign-in state did not match. Try again.')}`);
     }
     res.clearCookie('prism_state', { path: '/' });
 
@@ -604,11 +616,17 @@ export function startDashboard(client) {
 
       // One server? There is nothing to choose, so land on its page rather than a
       // picker with a single card. That is the "log in and you are in" path.
-      if (manageable.length === 1) return res.redirect(`/g/${manageable[0].id}`);
+      //
+      // Only when PRISM is actually in it, though. Sending someone to their
+      // server's page before the bot has joined would show "PRISM is not in that
+      // server" - a dead end at the exact moment they need the Add button.
+      if (manageable.length === 1 && client.guilds.cache.has(manageable[0].id)) {
+        return res.redirect(`/g/${manageable[0].id}`);
+      }
       res.redirect('/guilds');
     } catch (err) {
       error('Dashboard OAuth failed', err.message);
-      res.redirect(`/?err=${encodeURIComponent('Discord sign-in failed. Check the client secret and redirect URL.')}`);
+      res.redirect(`/dashboard?err=${encodeURIComponent('Discord sign-in failed. Check the client secret and redirect URL.')}`);
     }
   });
 
@@ -727,15 +745,29 @@ export function startDashboard(client) {
     );
   });
 
-  app.post('/g/:id/request', requireSession, requireGuild, (req, res) => {
-    requestActivation(client.store, req.guild.id, {
+  app.post('/g/:id/request', requireSession, requireGuild, async (req, res) => {
+    const request = requestActivation(client.store, req.guild.id, {
       userId: req.session.userId,
       userTag: req.session.username,
       note: str(req.body, 'note').slice(0, 400),
     });
-    res.redirect(
-      `/g/${req.guild.id}/activation?ok=${encodeURIComponent('Request sent. The owner has to approve it before this server switches on.')}`,
-    );
+
+    // The request is saved before this runs, so a failed DM cannot lose it. The
+    // owner is told anyway, because a panel nobody opens is not a notification.
+    const notified = await notifyOwnerOfRequest(client, {
+      request,
+      guildId: req.guild.id,
+      guildName: req.guild.name,
+    }).catch(() => ({ sent: false, reason: 'unexpected error' }));
+
+    // What the manager is told depends on whether the owner was actually reached.
+    // Saying "the owner has been told" when they have not is worse than saying
+    // nothing: it makes a stuck request look handled.
+    const message = notified.sent
+      ? 'Request sent. The owner has been notified and has to approve it before this server switches on.'
+      : 'Request sent and it is waiting in the owner panel. The owner was not messaged directly, so it may take a little longer.';
+
+    res.redirect(`/g/${req.guild.id}/activation?ok=${encodeURIComponent(message)}`);
   });
 
   app.get('/g/:id/modules', requireSession, requireGuild, requireLicense, (req, res) => {

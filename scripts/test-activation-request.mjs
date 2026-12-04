@@ -54,6 +54,15 @@ function makeInteraction({ guildId = '111111111111111111', canManage = true, use
   const reply = interaction.replies[0];
   assert.match(reply.embeds[0].data.description, /waiting for the PRISM owner/i, 'the person is told it was sent');
 
+  // With no OWNER_DISCORD_ID in this test environment the owner cannot be DM'd,
+  // and the reply must say so rather than claim a notification that never went
+  // out. Claiming otherwise makes a stuck request look handled.
+  assert.match(
+    reply.embeds[0].data.description,
+    /not messaged directly/i,
+    'it admits the owner was not messaged when there is no owner to message',
+  );
+
   const pending = pendingRequestFor(store, '111111111111111111');
   assert.ok(pending, 'the request is stored, not just acknowledged');
   assert.equal(pending.status, 'pending', 'and it is pending');
@@ -93,6 +102,27 @@ function makeInteraction({ guildId = '111111111111111111', canManage = true, use
     'a non-manager is told a manager may need to confirm',
   );
   ok('a member who is not a manager can still ask, with a clear note');
+}
+
+// ------------------------------------------- the owner is actually told, when reachable
+{
+  const store = await freshStore();
+  const interaction = makeInteraction();
+  const dms = [];
+
+  // notifyOwnerOfRequest takes ownerId as an injected value, so this exercises
+  // the real send path without depending on environment set at import time.
+  const client = {
+    store,
+    users: { fetch: async (id) => ({ id, send: async (text) => { dms.push({ id, text }); return {}; } }) },
+  };
+
+  await handleActivationRequest(interaction, client, { ownerId: '4242', dashboardBaseUrl: 'https://prism.example' });
+
+  assert.equal(dms.length, 1, 'one DM went out');
+  assert.equal(dms[0].id, '4242');
+  assert.match(interaction.replies[0].embeds[0].data.description, /have been messaged/i, 'the manager is told it landed');
+  ok('with an owner configured the DM is sent and the manager is told so');
 }
 
 // ------------------------------------------- no guild: it says where to press it

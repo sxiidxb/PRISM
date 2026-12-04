@@ -49,6 +49,14 @@ main{max-width:1080px;margin:0 auto;padding:32px 22px 64px}
 .hero .brand{font-size:30px;letter-spacing:.2em}
 .hero .phonetic{color:var(--muted);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;margin:10px 0 18px}
 .hero p.tag{color:#d9cfca;font-size:16px;margin:0 0 22px}
+/* The four steps, on the sign-in page. Numbered by the counter rather than by
+   markup so the list stays a plain <ol> for a screen reader. */
+.signin-steps{list-style:none;counter-reset:step;margin:26px 0 0;padding:0;text-align:left}
+.signin-steps li{counter-increment:step;position:relative;padding:0 0 14px 38px;border-left:1px solid var(--line);margin-left:11px}
+.signin-steps li:last-child{border-left-color:transparent;padding-bottom:0}
+.signin-steps li::before{content:counter(step);position:absolute;left:-11px;top:-2px;width:22px;height:22px;border-radius:50%;background:var(--card);border:1px solid var(--line);color:var(--green);font-size:11px;font-weight:700;display:grid;place-items:center}
+.signin-steps h3{margin:0 0 2px;font-size:14px;font-weight:700;color:var(--text)}
+.signin-steps p{margin:0;font-size:13px;color:var(--muted)}
 .btn{display:inline-block;border:0;border-radius:999px;padding:12px 22px;font-weight:700;font-size:14px;cursor:pointer;background:var(--green);color:#06130a}
 .btn:hover{text-decoration:none;filter:brightness(1.05)}
 .btn.secondary{background:transparent;color:var(--text);border:1px solid var(--line)}
@@ -196,6 +204,15 @@ function nav(guildId, active, { locked = false } = {}) {
     .join('')}</nav>`;
 }
 
+/**
+ * The dashboard's front door.
+ *
+ * Signing in is the first step of the whole flow, not a formality at the end:
+ * Discord tells us which servers the person can manage, and every later step -
+ * which server to add PRISM to, which server to request activation for - is
+ * driven by that list. So this page states the order plainly instead of just
+ * offering a button.
+ */
 export function landingPage({ error, configured }) {
   return shell({
     title: 'Sign in',
@@ -211,6 +228,12 @@ export function landingPage({ error, configured }) {
       ? '<a class="btn" href="/login">Continue with Discord</a>'
       : '<div class="banner bad">Set DISCORD_CLIENT_SECRET to enable sign-in.</div>'
   }
+  <ol class="steps signin-steps">
+    <li><h3>Sign in</h3><p>Choose the Discord account that manages your server.</p></li>
+    <li><h3>Add PRISM</h3><p>Pick the server and approve the permissions. It joins immediately.</p></li>
+    <li><h3>Request activation</h3><p>One button. The owner sees it and switches the server on.</p></li>
+    <li><h3>Use it</h3><p>Every command and module is unlocked. Turn on what you need.</p></li>
+  </ol>
   <p class="muted" style="margin-top:18px;font-size:13px">Only server owners and members with <strong>Manage Server</strong> can sign in.</p>
 </div>`,
   });
@@ -239,10 +262,11 @@ export function guildPickerPage({ user, guilds, botGuildIds, licenses = {}, flas
         }<span>${esc(guild.name)}</span></div>
         ${
           botGuildIds.has(guild.id)
-            ? `<span class="pill ${
-                licenses[guild.id]?.active ? 'on' : 'warn'
-              }">${licenses[guild.id]?.active ? 'Active' : 'Waiting for owner'}</span>
+            ? licenses[guild.id]?.active
+              ? `<span class="pill on">Active</span>
               <a class="btn secondary" href="/g/${guild.id}">Manage</a>`
+              : `<span class="pill warn">Waiting for owner</span>
+              <a class="btn secondary" href="/g/${guild.id}/activation">Request activation</a>`
             : `<span class="pill warn">Not added</span>
               ${inviteFor(guild.id)}`
         }
@@ -260,7 +284,7 @@ export function guildPickerPage({ user, guilds, botGuildIds, licenses = {}, flas
     user,
     body: `
 <h1>Choose a server</h1>
-<p class="sub">Settings apply instantly and do not need a restart. Servers without PRISM get an Add button; once it is in, the same card becomes Manage.</p>
+<p class="sub">Sign in, add PRISM, then request activation. The owner switches the server on and every command and setting unlocks.</p>
 ${flashHtml(flash)}
 ${inviteBase ? '' : '<div class="banner bad">CLIENT_ID is not set, so PRISM cannot build an invite link. Add it to .env and restart.</div>'}
 <div class="grid">${cards}</div>

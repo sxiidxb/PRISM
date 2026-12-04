@@ -87,10 +87,14 @@ dashboard answers.
 Adding the bot does nothing. A server stays inert until it is activated, which is
 what keeps the bot out of servers nobody asked for.
 
-1. Invite the bot to a server you manage.
-2. Sign in to the dashboard with the account in `OWNER_DISCORD_ID`.
+1. Sign in at `/dashboard.html` with the account in `OWNER_DISCORD_ID`. Signing in comes
+   first: it is how PRISM learns which servers you manage.
+2. Pick the server from the list and press **Add PRISM**. The page notices the join and
+   moves on to that server's dashboard.
 3. Open the server. Every feature page is replaced by one locked page.
-4. Press **Request activation**, then approve it from `/admin`.
+4. Press **Request activation**, then approve it from `/admin`. The owner is also DM'd the
+   server name and id. If those DMs are closed, the request is still queued and the
+   manager is told the DM did not land.
 
 Approving activates that server only. There is no self-service key.
 

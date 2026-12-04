@@ -27,6 +27,8 @@ const NO_ACCESS_GUILD = '423456789012345678';
 const realFetch = globalThis.fetch;
 // Flip this to sign the next session in as a plain server manager instead.
 let currentUser = { id: '42', username: 'owner', global_name: 'Owner' };
+// When set, /users/@me/guilds returns exactly this list instead.
+let manageableOverride = null;
 
 globalThis.fetch = async (url, init) => {
   const target = String(url);
@@ -38,15 +40,17 @@ globalThis.fetch = async (url, init) => {
   }
   if (target.includes('/users/@me/guilds')) {
     return new Response(
-      JSON.stringify([
-        { id: GUILD_ID, name: 'Locked server', owner: true, permissions: '0' },
-        { id: OTHER_GUILD, name: 'Other server', owner: true, permissions: '0' },
-        // Manage Server (0x20) without Administrator or ownership, and PRISM is
-        // not in it: this is the card that must show an invite link.
-        { id: INVITE_GUILD, name: 'Invite target', owner: false, permissions: '32' },
-        // Has neither: must not appear at all.
-        { id: NO_ACCESS_GUILD, name: 'Someone else', owner: false, permissions: '1024' },
-      ]),
+      JSON.stringify(
+        manageableOverride ?? [
+          { id: GUILD_ID, name: 'Locked server', owner: true, permissions: '0' },
+          { id: OTHER_GUILD, name: 'Other server', owner: true, permissions: '0' },
+          // Manage Server (0x20) without Administrator or ownership, and PRISM is
+          // not in it: this is the card that must show an invite link.
+          { id: INVITE_GUILD, name: 'Invite target', owner: false, permissions: '32' },
+          // Has neither: must not appear at all.
+          { id: NO_ACCESS_GUILD, name: 'Someone else', owner: false, permissions: '1024' },
+        ],
+      ),
       { status: 200, headers: { 'Content-Type': 'application/json' } },
     );
   }
@@ -70,6 +74,7 @@ const permissions = { has: () => true };
 // send() to run without a live gateway connection.
 let sentCount = 0;
 const sentMessages = [];
+const ownerDms = [];
 const makeTextChannel = (id, name, position) => ({
   id,
   name,
@@ -157,7 +162,15 @@ const guilds = new Map([
   [OTHER_GUILD, makeGuild(OTHER_GUILD, 'Other server')],
 ]);
 
-const client = { guilds: { cache: guilds, fetch: async (id) => guilds.get(id) ?? null }, store };
+const client = {
+  guilds: { cache: guilds, fetch: async (id) => guilds.get(id) ?? null },
+  // The owner-notification path DMs OWNER_DISCORD_ID. Present here so the route
+  // exercises the real success path instead of a caught TypeError.
+  users: {
+    fetch: async (id) => ({ id, send: async (text) => { ownerDms.push({ id, text }); return {}; } }),
+  },
+  store,
+};
 
 const server = startDashboard(client);
 assert.ok(server, 'dashboard started');
@@ -315,6 +328,19 @@ try {
   assert.equal(requested.status, 302, 'request accepted');
   assert.ok(pendingRequestFor(store, GUILD_ID), 'request stored');
   assert.equal(licenseState(store.getGuild(GUILD_ID)).active, false, 'request did not activate');
+
+  // The owner is DM'd as well as having the request queued, and the manager is
+  // told which of the two happened. A request nobody is told about can sit in a
+  // panel indefinitely and look like a broken bot.
+  assert.equal(ownerDms.length, 1, 'the owner was messaged once');
+  assert.equal(ownerDms[0].id, '42', 'and it went to OWNER_DISCORD_ID');
+  assert.match(ownerDms[0].text, /Locked server/, 'the DM names the server');
+  assert.ok(ownerDms[0].text.includes(GUILD_ID), 'and carries the id the owner pastes');
+  assert.match(
+    decodeURIComponent(requested.location),
+    /owner has been notified/,
+    'the manager is told the owner was actually reached',
+  );
 
   const stillLocked = await get(`/g/${GUILD_ID}`);
   assert.equal(stillLocked.status, 403, 'still locked after requesting');
@@ -756,6 +782,24 @@ try {
 
   const dashBadId = await get('/dashboard/not-a-snowflake');
   assert.equal(dashBadId.location, '/guilds', 'a malformed id falls back to the list');
+
+  // A person who manages exactly one server and has not added PRISM yet must not
+  // be dropped straight onto that server's page: it would 404 with "PRISM is not
+  // in that server", a dead end right before the Add button they need. They land
+  // on the picker instead, which is where the invite lives.
+  manageableOverride = [{ id: INVITE_GUILD, name: 'Invite target', owner: true, permissions: '0' }];
+  const soloLogin = await get('/login');
+  const soloState = new URL(soloLogin.location).searchParams.get('state');
+  const soloCallback = await get(`/callback?code=stub&state=${soloState}`);
+  assert.equal(soloCallback.location, '/guilds', 'one server without the bot still goes to the picker');
+
+  // With the bot present, the same person is taken straight to their server.
+  manageableOverride = [{ id: GUILD_ID, name: 'Locked server', owner: true, permissions: '0' }];
+  const soloLogin2 = await get('/login');
+  const soloState2 = new URL(soloLogin2.location).searchParams.get('state');
+  const soloCallback2 = await get(`/callback?code=stub&state=${soloState2}`);
+  assert.equal(soloCallback2.location, `/g/${GUILD_ID}`, 'one server with the bot lands on its page');
+  manageableOverride = null;
 
   console.log('ok: real OAuth sign-in issues a session');
   console.log('ok: the server picker links to a real invite and hides unmanageable servers');

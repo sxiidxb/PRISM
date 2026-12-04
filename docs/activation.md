@@ -19,14 +19,38 @@ set under the owner's control.
 
 ## The flow
 
-1. A manager signs in with Discord and opens their server.
-2. The locked page offers **Request activation**, with an optional note.
-3. The request appears in `/admin` for the owner.
-4. The owner approves it (default 30 days, 0 = never expires) or denies it.
-5. The server unlocks on the manager's next page load.
+The order is fixed, and the dashboard states it on the sign-in page so nobody has to guess
+what comes next.
+
+1. **Sign in.** `/dashboard.html` sends a signed-out visitor straight into Discord OAuth.
+   Signing in is how PRISM learns which servers the person can manage, so it is step one,
+   not a formality at the end.
+2. **Add the bot.** The server list shows each managed server. Servers without PRISM get an
+   **Add PRISM** button that opens the invite in a new tab; the page polls `/api/joined` and
+   moves on to the server's dashboard once the bot arrives.
+3. **Request activation.** A joined server that is not yet active shows **Request
+   activation** instead of **Manage**, which links to the locked page. The request can also
+   be sent from Discord with the **Request activation** button on any command's reply.
+4. **The owner approves.** The request is saved first, then the owner is DM'd with the
+   server name, the exact server id and a link to `/admin`. The manager is told whether
+   that DM actually landed, so a closed-DM owner does not make a stuck request look
+   handled.
+5. **Everything unlocks.** The server is active on the manager's next page load: every
+   command, module and setting.
 
 The owner can skip the request entirely with `/prism-activate` or the Activate button in
-`/admin`.
+`/admin`, which accepts a server id or a server name.
+
+## Owner notification
+
+A request that only lands in `/admin` can sit there indefinitely, because nobody opens a
+panel on the off-chance. `src/services/ownerNotify.js` DMs the owner as well.
+
+- It runs *after* the request is stored, so a failed DM can never lose a request.
+- Closed DMs, a missing owner account and a missing `OWNER_DISCORD_ID` are contained and
+  reported, never thrown.
+- The manager's confirmation says which of the two happened. Claiming the owner was told
+  when they were not is worse than saying nothing.
 
 ## Rules that are enforced in code
 

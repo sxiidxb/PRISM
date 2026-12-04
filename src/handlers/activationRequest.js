@@ -11,10 +11,14 @@
  */
 import { EmbedBuilder, MessageFlags } from 'discord.js';
 import { pendingRequestFor, requestActivation } from '../licensing.js';
+import { notifyOwnerOfRequest } from '../services/ownerNotify.js';
 
 // Asking twice adds nothing, so the person is pointed at the existing request
 // rather than a second one being filed.
-export async function handleActivationRequest(interaction, client) {
+//
+// `notify` lets a test supply the owner id and base URL, which are otherwise read
+// from the environment at import time. Production callers pass nothing.
+export async function handleActivationRequest(interaction, client, notify = {}) {
   const guildId = interaction.guildId;
   if (!guildId) {
     await interaction.reply({
@@ -45,11 +49,23 @@ export async function handleActivationRequest(interaction, client) {
     note: `asked from Discord in #${interaction.channel?.name ?? 'unknown'}`,
   });
 
+  // The request is already saved. Telling the owner is what turns "waiting in a
+  // panel" into something that actually gets seen.
+  const notified = await notifyOwnerOfRequest(client, {
+    request: entry,
+    guildId,
+    guildName: interaction.guild?.name ?? null,
+    ...notify,
+  }).catch(() => ({ sent: false }));
+
   const embed = new EmbedBuilder()
     .setColor(0x5865f2)
     .setTitle('Request sent')
     .setDescription(
       `Request #${entry.id} is waiting for the PRISM owner.\n\n` +
+        (notified.sent
+          ? 'They have been messaged and will approve it from their panel. '
+          : 'It is in their panel now; they were not messaged directly, so give them a little time. ') +
         'Once they approve it, every command here starts working. You do not need to send another one.',
     );
 

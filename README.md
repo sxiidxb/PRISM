@@ -30,14 +30,28 @@ Module defaults are per server and only matter once the server is active.
 
 ## Activation flow
 
-1. Anyone can invite PRISM. The guild gets a config with `license.status = "inactive"`.
-2. A manager signs in at the dashboard and opens the server.
-3. Because the server is inactive, every feature page is replaced by one locked page
-   that explains the state and offers a single action: **Request activation**.
-4. The request lands in `/admin` (owner-only). Approving it activates the server for a
-   set number of days (0 = no end date), and the manager sees it unlock immediately.
-5. The owner can also activate directly with `/prism-activate guild_id:… days:…`,
-   extend, deactivate, or make PRISM leave.
+The order is fixed: sign in, add the bot, request activation, owner approves, everything
+unlocks.
+
+1. **Sign in first.** `/dashboard.html` sends a signed-out visitor into Discord OAuth.
+   Signing in is step one because it is how PRISM learns which servers the person manages;
+   there is nothing to add and nothing to request until it knows that.
+2. **Add the bot.** The server list shows each managed server. Servers without PRISM get
+   **Add PRISM**, which opens the invite in a new tab. The page polls `/api/joined` and
+   moves on to the server's dashboard by itself once the bot has joined.
+3. **Request activation.** A joined server that is not yet active shows **Request
+   activation** rather than **Manage**, and links to the locked page. The same request can
+   be sent from Discord with the button on any command's reply, which needs no web server
+   at all.
+4. **The owner approves.** The request lands in `/admin` (owner-only) and the owner is
+   DM'd the server name, exact id and a panel link. Approving it activates the server for a
+   set number of days (0 = no end date).
+5. **Everything unlocks.** Every command, module and setting is live on the manager's next
+   page load. The owner can also activate directly with
+   `/prism-activate guild_id:… days:…`, extend, deactivate, or make PRISM leave.
+
+If the owner has DMs closed or `OWNER_DISCORD_ID` is unset, the request is still saved and
+the manager is told the DM did not land, so a stuck request never looks handled.
 
 ### Activating from the owner panel
 
