@@ -26,7 +26,8 @@ import {
 } from './automation/message.js';
 import { startFeedPoller, startPurgeWorker } from './services/feedPoller.js';
 import { startScheduler } from './services/scheduler.js';
-import { runJoinFlow, describeJoin, shouldAnnounce } from './services/joinFlow.js';
+import { runJoinFlow, describeJoin, shouldAnnounce, neverActivated } from './services/joinFlow.js';
+import { licenseState } from './licensing.js';
 import { EmbedBuilder } from 'discord.js';
 
 assertEnv();
@@ -219,6 +220,22 @@ client.once(Events.ClientReady, async (ready) => {
     startScheduler(client),
   ].filter(Boolean);
   client.voiceXp = tickVoiceXp(client);
+
+  // A server added before OWNER_DISCORD_ID was set, or before owner installs were
+  // handled at all, is sitting inactive and will never see another join event.
+  // Sweep once at startup so those become usable. Each pass is cheap: it only
+  // touches servers that have no licence record and whose owner is the operator.
+  // Deliberately not awaited, so a slow scan cannot delay the bot coming online.
+  for (const guild of ready.guilds.cache.values()) {
+    const config = client.store.getGuild(guild.id);
+    if (licenseState(config).active) continue;
+    if (!neverActivated(config)) continue;
+    if (guild.ownerId !== env.ownerId) continue;
+
+    runInitialScan(client, guild, { fresh: false }).catch((err) =>
+      error(`Startup activation failed for guild ${guild.id}`, err),
+    );
+  }
 });
 
 client.on(Events.MessageCreate, (message) => {

@@ -22,6 +22,31 @@ import { scanGuild } from './scanner.js';
 import { activateGuild, licenseState, ownerInstalledGuild } from '../licensing.js';
 
 /**
+ * Whether a server that is currently off should be switched on at startup.
+ *
+ * Two situations, and the difference is what the owner intended:
+ *
+ *   - a genuine join: yes, always
+ *   - a startup pass over servers already here: only if this server has never been
+ *     activated. `license.activatedAt` is the record of that, and a fresh config
+ *     has it as null. A server added before the operator set OWNER_DISCORD_ID, or
+ *     before owner installs were handled at all, is in exactly that state.
+ *
+ * A server with `activatedAt` was approved once and then either switched off or
+ * allowed to expire. Neither should be undone by a restart: `/prism-deactivate`
+ * would be impossible to use, and an expired licence would renew itself.
+ */
+export function shouldAutoActivateOnStartup(config, isFreshJoin) {
+  if (isFreshJoin) return true;
+  return !config?.license?.activatedAt;
+}
+
+/** True when this server is off purely because nobody has ever approved it. */
+export function neverActivated(config) {
+  return !config?.license?.activatedAt;
+}
+
+/**
  * @param {object} options
  * @param {object} options.store          the Store instance
  * @param {object} options.guild          a guild-like object (channels/roles/members)
@@ -46,12 +71,17 @@ export async function runJoinFlow({
   const config = store.getGuild(guildId);
 
   // 1. The operator's own server is active on arrival.
+  //
+  // This also runs on a restart, deliberately. A server that was never approved
+  // needs to become usable without waiting for Discord to emit a join that will
+  // not come again. The guard below is what keeps it honest: a server the owner
+  // deliberately switched off has a licence record, so it is left alone.
   let activated = false;
   if (
-    isFreshJoin &&
     mayActivate &&
     !licenseState(config).active &&
-    ownerInstalledGuild(guild.ownerId, ownerId)
+    ownerInstalledGuild(guild.ownerId, ownerId) &&
+    shouldAutoActivateOnStartup(config, isFreshJoin)
   ) {
     activateGuild(store, guildId, {
       actorId: clientUserId ?? 'system',
@@ -66,8 +96,14 @@ export async function runJoinFlow({
   const summary = await scanGuild(guild, { config, clientUserId });
   store.saveScan(guildId, summary, { by: 'system' });
 
-  // A restart is not a join. Refresh the scan and stop.
-  if (!isFreshJoin) {
+  // A restart is not a join, so settings are not carried over again: the owner
+  // may have deliberately changed what the first sync wrote.
+  //
+  // The exception is the server this pass just switched on. It was added before
+  // owner installs were handled, so no sync ever ran for it and its settings are
+  // still empty. This is the one chance to fill them in, and it is safe because
+  // `activated` means it was never approved before now.
+  if (!isFreshJoin && !activated) {
     return { guildId, activated, summary, sync: null, restarted: true };
   }
 
