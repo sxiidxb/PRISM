@@ -130,6 +130,11 @@ missing token or owner id, a dashboard address that is local or plain `http`, a
 redirect that is not `/callback`, and state that will not survive a redeploy. It
 prints no secrets.
 
+`DASHBOARD_BASE_URL` is not only for sign-in. It is the address PRISM builds a
+banned member's appeal link from, so a wrong or local value means the link in
+that DM goes nowhere. Set it to the public `https://` address before the first
+ban, not after.
+
 Then, once it is up:
 
 ```sh
