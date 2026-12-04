@@ -2,6 +2,7 @@ import { PermissionFlagsBits } from 'discord.js';
 import { accountAgeDays, truncate } from '../util/format.js';
 import { applyAction, dmUser, logCase } from '../moderation/enforce.js';
 import { resolvePenalty } from '../moderation/penalty.js';
+import { checkProfile, describeProfile } from '../util/profile.js';
 import { error as logError } from '../util/log.js';
 
 function isExempt(message, member, config) {
@@ -36,10 +37,14 @@ export async function enforce({ client, message, member, findings, config }) {
   const windowStart = Date.now() - (config.escalation?.windowDays ?? 7) * 86_400_000;
   const priorStrikes = store.countCases(guild.id, member.id, windowStart);
 
+  const accountAge = accountAgeDays(member.user.createdTimestamp);
+
   const penalty = resolvePenalty({
     severity,
+    category: top.category,
     strikes: priorStrikes,
-    accountAgeDays: accountAgeDays(member.user.createdTimestamp),
+    accountAgeDays: accountAge,
+    profile: checkProfile(member.user),
     config,
   });
 
@@ -68,7 +73,9 @@ export async function enforce({ client, message, member, findings, config }) {
     minutes: penalty.minutes,
     strikes: penalty.strikes,
     escalated: penalty.escalated,
-    accountAgeDays: accountAgeDays(member.user.createdTimestamp),
+    escalationReason: penalty.reason ?? null,
+    accountAgeDays: accountAge,
+    profileNote: describeProfile(member.user),
     deleted,
   };
 

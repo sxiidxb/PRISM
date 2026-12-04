@@ -54,6 +54,17 @@ function makeGuild({ withAutoMod = true, narrow = false } = {}) {
     roles: { highest: botRole, cache: roles },
   };
 
+  // Other bots in the member list: a Carl-bot and a MEE6, which is what a
+  // server that has been running a while actually looks like. Plus a fake
+  // entry for PRISM itself, which must never be reported as "another bot".
+  const members = new Map([
+    ['777', { id: '777', user: { id: '777', bot: true, username: 'PRISM' }, roles: { highest: botRole } }],
+    ['601', { id: '601', user: { id: '601', bot: true, username: 'Carl-bot' } }],
+    ['602', { id: '602', user: { id: '602', bot: true, username: 'MEE6' } }],
+    ['603', { id: '603', user: { id: '603', bot: true, username: 'Some Random Bot' } }],
+    ['604', { id: '604', user: { id: '604', bot: false, username: 'sarah' } }],
+  ]);
+
   return {
     id: '123456789012345678',
     name: 'Quiet Corner',
@@ -62,7 +73,7 @@ function makeGuild({ withAutoMod = true, narrow = false } = {}) {
       cache: roles,
       everyone,
     },
-    members: { me },
+    members: { me, cache: members },
     autoModerationRules: {
       fetch: async () => {
         if (!withAutoMod) throw new Error('Missing Permissions');
@@ -212,6 +223,76 @@ console.log('scanner');
     'warns when the bot cannot apply the mute role',
   );
   ok('warns when a role is out of reach');
+}
+
+// -------------------------------------------------------------- moving over
+{
+  const config = structuredClone(DEFAULT_GUILD_CONFIG);
+  // Turn two of the automation switches on, as if the owner already has them.
+  config.automations.spam.enabled = true;
+  config.automations.invites.enabled = true;
+
+  const summary = await scanGuild(makeGuild(), { config, clientUserId: '777' });
+
+  // PRISM must not list itself, a human must not be listed, and an unknown bot
+  // must still be reported so the owner knows it is there.
+  const names = summary.bots.map((bot) => bot.name);
+  assert.deepEqual(names, ['Carl-bot', 'MEE6', 'Some Random Bot'], 'only other bots are listed');
+  assert.ok(!names.includes('PRISM'), 'PRISM does not list itself');
+  assert.ok(!names.includes('sarah'), 'a human member is not a bot');
+  ok('lists the other bots in the server and only those');
+
+  // Carl-bot's logging job should say "pick a channel" until the channel is set,
+  // because there is a #mod-logs but the owner has not chosen it yet.
+  const carlLogs = summary.importPlan.find((entry) => entry.bot === 'Carl-bot' && entry.area === 'Logging');
+  assert.ok(carlLogs, 'Carl-bot logging is in the plan');
+  assert.equal(carlLogs.field, 'logs.channelId', 'the plan names the setting it needs');
+  assert.equal(carlLogs.status, 'needs-value', 'logging waits for the channel to be chosen');
+
+  // Applying the suggested channel makes that same row ready, because the plan
+  // reads the saved settings rather than trusting its own suggestion list.
+  const appliedConfig = structuredClone(config);
+  const scanAgain = await scanGuild(makeGuild(), { config: appliedConfig, clientUserId: '777' });
+  const proposed = scanAgain.suggestions.find((entry) => entry.field === 'logs.channelId');
+  assert.ok(proposed, 'the scan proposes a log channel');
+  writePath(appliedConfig, proposed.field, proposed.value);
+  const readyScan = await scanGuild(makeGuild(), { config: appliedConfig, clientUserId: '777' });
+  const readyLogs = readyScan.importPlan.find((entry) => entry.bot === 'Carl-bot' && entry.area === 'Logging');
+  assert.equal(readyLogs.status, 'ready', 'applying the channel marks logging as ready');
+  ok('the import plan follows the saved settings');
+
+  // Spam is already on, so Carl-bot's auto-mod row is ready; invites are too.
+  const carlAutoMod = summary.importPlan.find((entry) => entry.bot === 'Carl-bot' && entry.area === 'Auto-mod');
+  assert.equal(carlAutoMod.status, 'ready', 'switches already on count as ready');
+
+  // MEE6's levels need a module, which is off by default.
+  const mee6Levels = summary.importPlan.find((entry) => entry.bot === 'MEE6' && entry.area === 'Levels and ranks');
+  assert.equal(mee6Levels.status, 'toggle', 'the levels module is offered, not assumed');
+
+  // Case history can never be carried across, and the plan must say so.
+  const dyno = makeGuild();
+  dyno.members.cache.set('605', { id: '605', user: { id: '605', bot: true, username: 'Dyno' } });
+  const dynoScan = await scanGuild(dyno, { config: structuredClone(DEFAULT_GUILD_CONFIG), clientUserId: '777' });
+  const cases = dynoScan.importPlan.find((entry) => entry.bot === 'Dyno' && entry.area === 'Moderation cases');
+  assert.ok(cases, 'Dyno cases are listed');
+  assert.equal(cases.status, 'manual', 'old case history is not pretend-imported');
+  assert.match(cases.detail, /cannot be imported/i, 'it explains why');
+  ok('an unmappable job is marked "by hand" and explains why');
+
+  // An unknown bot is still reported, with no invented mapping.
+  const stranger = summary.importPlan.find((entry) => entry.bot === 'Some Random Bot');
+  assert.equal(stranger.known, false, 'unknown bots are not given a fake mapping');
+  assert.equal(stranger.status, 'manual');
+  ok('an unknown bot is reported honestly');
+
+  // A server with no other bots says so rather than inventing one.
+  const empty = await scanGuild(
+    { ...makeGuild(), members: { me: { id: '777', roles: { highest: null, cache: new Map() } }, cache: new Map() } },
+    { config: structuredClone(DEFAULT_GUILD_CONFIG), clientUserId: '777' },
+  );
+  assert.deepEqual(empty.bots, [], 'no bots means no bots');
+  assert.deepEqual(empty.importPlan, [], 'and no plan');
+  ok('a server with no other bots gets an empty plan');
 }
 
 // -------------------------------------------------------------- application

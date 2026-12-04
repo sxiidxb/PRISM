@@ -91,6 +91,210 @@ const ROLE_RULES = [
 const MUTED_ROLE_HINTS = ['muted', 'mute', 'timeout', 'silenced', 'quiet', 'restricted'];
 const JOIN_ROLE_HINTS = ['member', 'members', 'verified', 'citizen', 'guest', 'new', 'newbie'];
 
+// ------------------------------------------------------- other bots' jobs
+
+/**
+ * Bots people commonly move away from, and what PRISM has that does the same
+ * job.
+ *
+ * Matching is on the bot's username rather than its id. The username is visible
+ * in every server; an id written down from memory is a guess that silently stops
+ * matching the day it is wrong. A bot that is not listed is still reported by
+ * name, it just has no prepared mapping.
+ *
+ * `shape` is what the owner has to supply when a job needs a channel or a role:
+ * null means the switch alone is enough.
+ */
+const KNOWN_BOTS = [
+  {
+    key: 'carl',
+    match: ['carl bot', 'carlbot', 'carl'],
+    label: 'Carl-bot',
+    jobs: [
+      { area: 'Logging', prism: 'Event logs', field: 'logs.channelId', shape: 'channel' },
+      { area: 'Auto-mod', prism: 'Spam, invite and duplicate filters', toggles: ['spam', 'invites', 'duplicate'] },
+      { area: 'Reaction roles', prism: 'Role panels', note: 'Rebuild the panel once in the dashboard; the roles already exist.' },
+      { area: 'Welcome messages', prism: 'Welcome message', field: 'welcome.channelId', shape: 'channel' },
+      { area: 'Starboard', prism: 'Starboard', field: 'automations.starboard.channelId', shape: 'channel' },
+      { area: 'Sticky notes', prism: 'Sticky message', field: 'automations.sticky.channelId', shape: 'channel' },
+    ],
+  },
+  {
+    key: 'mee6',
+    match: ['mee6'],
+    label: 'MEE6',
+    jobs: [
+      { area: 'Levels and ranks', prism: 'Activity points, /rank and leaderboard', module: 'pulse', note: 'Levels start from zero; switching over does not carry old totals.' },
+      { area: 'Welcome messages', prism: 'Welcome message', field: 'welcome.channelId', shape: 'channel' },
+      { area: 'Auto-mod', prism: 'Spam and caps filters', toggles: ['spam', 'caps'] },
+      { area: 'Reaction roles', prism: 'Role panels', note: 'Rebuild the panel once; the roles already exist.' },
+      { area: 'Custom commands', prism: 'Auto-responders', note: 'The wording has to be re-entered; MEE6 keeps it privately.' },
+    ],
+  },
+  {
+    key: 'dyno',
+    match: ['dyno'],
+    label: 'Dyno',
+    jobs: [
+      { area: 'Auto-mod', prism: 'Spam, caps and mention filters', toggles: ['spam', 'caps', 'massMention'] },
+      { area: 'Moderation cases', prism: 'Cases, /warn, /timeout and the case log', note: 'Case history from Dyno cannot be imported; PRISM starts its own.' },
+      { area: 'Welcome messages', prism: 'Welcome message', field: 'welcome.channelId', shape: 'channel' },
+      { area: 'Auto-role', prism: 'Auto-role on join', field: 'autorole.roleIds', shape: 'role' },
+    ],
+  },
+  {
+    key: 'probote',
+    match: ['probot', 'pro bot'],
+    label: 'ProBot',
+    jobs: [
+      { area: 'Welcome and leave messages', prism: 'Welcome and goodbye', field: 'welcome.channelId', shape: 'channel' },
+      { area: 'Auto-role', prism: 'Auto-role on join', field: 'autorole.roleIds', shape: 'role' },
+      { area: 'Auto-mod', prism: 'Spam and invite filters', toggles: ['spam', 'invites'] },
+    ],
+  },
+  {
+    key: 'yagpdb',
+    match: ['yagpdb', 'yag pdb'],
+    label: 'YAGPDB',
+    jobs: [
+      { area: 'Auto-mod', prism: 'Spam, caps and mention filters', toggles: ['spam', 'caps', 'massMention'] },
+      { area: 'Moderation cases', prism: 'Cases and the case log' },
+      { area: 'Temporary voice', prism: 'Join-to-create voice', field: 'automations.voiceCreate.channelId', shape: 'channel' },
+      { area: 'Custom commands', prism: 'Auto-responders', note: 'YAGPDB commands are code; they are rewritten by hand.' },
+    ],
+  },
+  {
+    key: 'tickettool',
+    match: ['ticket tool', 'tickettool', 'tickets'],
+    label: 'Ticket Tool',
+    jobs: [
+      { area: 'Tickets', prism: 'Ticket panel and private channels', note: 'PRISM opens its own panel; the existing category and staff role are reused.' },
+      { area: 'Transcripts', prism: 'Ticket transcripts', field: 'tickets.logChannelId', shape: 'channel' },
+    ],
+  },
+  {
+    key: 'wick',
+    match: ['wick'],
+    label: 'Wick',
+    jobs: [
+      { area: 'Anti-raid and anti-nuke', prism: 'Anti-raid join guard and anti-nuke', toggles: ['antiRaid', 'antiNuke'] },
+      { area: 'Auto-mod', prism: 'Spam, caps and mention filters', toggles: ['spam', 'caps', 'massMention'] },
+    ],
+  },
+  {
+    key: 'security',
+    match: ['security', 'sentinel', 'sentinel bot'],
+    label: 'Security bot',
+    jobs: [
+      { area: 'Anti-raid and anti-nuke', prism: 'Anti-raid join guard and anti-nuke', toggles: ['antiRaid', 'antiNuke'] },
+      { area: 'New account screening', prism: 'New account filter', toggles: ['newAccountFilter'] },
+    ],
+  },
+];
+
+/** Bots that only post a status message, so they are not worth flagging. */
+const IGNORED_BOT_NAMES = ['prism', 'discord', 'github', 'webhook', 'sentry'];
+
+/**
+ * Which third-party bots are in this server?
+ *
+ * Only bots the gateway already told us about are considered, so this makes no
+ * requests and cannot stall a scan. A member list that was never fetched simply
+ * produces a shorter list, never a wrong one.
+ */
+export function detectOtherBots(guild, clientUserId = null) {
+  const found = [];
+  const me = guild?.members?.me;
+  const selfIds = new Set([clientUserId, me?.id, guild?.client?.user?.id].filter(Boolean));
+
+  const members = [...(guild?.members?.cache?.values?.() ?? [])];
+  for (const member of members) {
+    const user = member?.user ?? member;
+    if (!user?.bot) continue;
+    if (selfIds.has(user.id)) continue;
+
+    const name = String(user.username ?? user.globalName ?? '').trim();
+    if (!name) continue;
+    const haystack = normalise(name);
+    if (!haystack) continue;
+    if (IGNORED_BOT_NAMES.some((entry) => matchesName(haystack, entry))) continue;
+
+    const known = KNOWN_BOTS.find((bot) => bot.match.some((needle) => matchesName(haystack, needle)));
+    found.push({
+      id: user.id,
+      name,
+      key: known?.key ?? null,
+      label: known?.label ?? name,
+    });
+  }
+
+  return found.sort((a, b) => a.label.localeCompare(b.label));
+}
+
+/**
+ * Turn the bots that are present into a plan of what PRISM would take over.
+ *
+ * The plan is advice, never an action, and it says out loud where the move is
+ * not automatic: another bot's database is private, so their word lists, command
+ * code and case history cannot be copied by anyone. What can be copied is the
+ * server's own structure - the channels and roles those bots were pointed at -
+ * which the scanner already found.
+ */
+export function buildImportPlan(bots, { config = null } = {}) {
+  const plan = [];
+
+  /** Is this setting already filled in the live config? */
+  const isSet = (field) => {
+    const value = readPath(config, field);
+    if (Array.isArray(value)) return value.length > 0;
+    return value !== null && value !== undefined && value !== '';
+  };
+
+  for (const bot of bots) {
+    const known = KNOWN_BOTS.find((entry) => entry.key === bot.key);
+    if (!known) {
+      plan.push({
+        bot: bot.label,
+        known: false,
+        area: null,
+        prism: null,
+        status: 'manual',
+        detail:
+          'PRISM does not have a prepared mapping for this bot. Its jobs have to be rebuilt by hand, but the channels and roles it uses are already in the scan above.',
+      });
+      continue;
+    }
+
+    for (const job of known.jobs) {
+      let status = 'manual';
+
+      if (job.toggles?.length) {
+        const allOn = job.toggles.every((key) => Boolean(config?.automations?.[key]?.enabled));
+        status = allOn ? 'ready' : 'toggle';
+      } else if (job.field) {
+        status = isSet(job.field) ? 'ready' : 'needs-value';
+      } else if (job.module) {
+        status = config?.modules?.[job.module] !== false ? 'ready' : 'toggle';
+      }
+
+      plan.push({
+        bot: known.label,
+        known: true,
+        area: job.area,
+        prism: job.prism,
+        status,
+        field: job.field ?? null,
+        toggles: job.toggles ?? [],
+        module: job.module ?? null,
+        detail: job.note ?? null,
+      });
+    }
+  }
+
+  return plan;
+}
+
+
 // ---------------------------------------------------------------- permission
 
 /** True when the bot can read this channel, without throwing when it cannot. */
@@ -447,10 +651,16 @@ export async function scanGuild(guild, { config = null, clientUserId = null } = 
       muted: muted ? { id: muted.id, name: muted.name } : null,
       join: joinRole ? { id: joinRole.id, name: joinRole.name } : null,
     },
+    // Which other bots are here, and what PRISM would take over from each. This
+    // is how an owner avoids re-selecting everything they already set up.
+    bots: detectOtherBots(guild, clientUserId),
+    importPlan: [],
     warnings,
     suggestions,
     version: SCAN_VERSION,
   };
+
+  summary.importPlan = buildImportPlan(summary.bots, { config, suggestions });
 
   return summary;
 }

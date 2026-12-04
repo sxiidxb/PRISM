@@ -34,6 +34,9 @@ export const DEFAULT_GUILD_CONFIG = Object.freeze({
     windowDays: 7,
     newAccountDays: 90,
     newAccountAction: 'kick',
+    // A new account that also has no picture and no banner is a throwaway, and
+    // a repeat offence from one is a ban rather than a kick.
+    bareProfileAction: 'ban',
     veteranAction: 'timeout',
     veteranTimeoutMinutes: 10080,
   },
@@ -408,6 +411,10 @@ export class Store {
         autoMod: summary.autoMod ?? { supported: false, rules: [] },
         hierarchy: summary.hierarchy ?? null,
         roles: summary.roles ?? null,
+        // Which other bots were here and what PRISM would take over from each,
+        // so the scan page can show the plan without re-scanning.
+        bots: summary.bots ?? [],
+        importPlan: summary.importPlan ?? [],
         warnings: summary.warnings ?? [],
       },
       suggestions: (summary.suggestions ?? []).map((entry) => ({ ...entry, applied: false })),

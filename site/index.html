@@ -39,6 +39,7 @@
         <a href="#start">How it works</a>
         <a href="#safety">Safety</a>
         <a href="#order">Custom orders</a>
+        <a href="questions.html">Questions</a>
         <a href="https://dashboard.prismbot.cc.cd/guilds">Dashboard</a>
         <a href="https://discord.gg/wRyCRF75At" target="_blank" rel="noopener noreferrer">Support</a>
       </nav>
@@ -191,32 +192,129 @@
 
     <section id="order" class="section soft">
       <div class="wrap">
-        <div class="order">
-          <div class="order-copy">
-            <p class="kicker">Custom orders</p>
-            <h2>Want a bot built for your server?</h2>
-            <p class="sub">
-              PRISM handles the everyday work. If you need something built around how your community
-              already runs, tell me what you have in mind and we will work it out together.
-            </p>
-            <ul class="order-list">
-              <li>Custom commands and workflows for your server</li>
-              <li>Private dashboards and staff tools</li>
-              <li>One bot, one server, set up for you</li>
-            </ul>
+        <p class="kicker">Custom orders</p>
+        <h2>Want a bot built for your server?</h2>
+        <p class="sub order-lead">
+          PRISM already handles the everyday work. If you want it changed, extended or made
+          entirely yours, pick what you need below. The page fills in your email for you, so you
+          send one message with your choices already written.
+        </p>
+
+        <div class="order-builder" id="order-builder">
+          <fieldset class="order-group">
+            <legend>What you want built</legend>
+            <p class="order-hint">Tick anything that applies. Nothing is charged here; this only builds the email.</p>
+
+            <div class="order-picks">
+              <label class="pick">
+                <input type="checkbox" name="build" value="Custom commands and workflows" checked>
+                <span>
+                  <strong>Custom commands and workflows</strong>
+                  <em>Commands, buttons and menus written for how your server already runs.</em>
+                </span>
+              </label>
+
+              <label class="pick">
+                <input type="checkbox" name="build" value="Private dashboard and staff tools">
+                <span>
+                  <strong>Private dashboard and staff tools</strong>
+                  <em>A dashboard only your team can open, with the panels your staff actually use.</em>
+                </span>
+              </label>
+
+              <label class="pick">
+                <input type="checkbox" name="build" value="Your own branding">
+                <span>
+                  <strong>Your own branding</strong>
+                  <em>Your bot's name, picture, colours and wording instead of PRISM's.</em>
+                </span>
+              </label>
+
+              <label class="pick">
+                <input type="checkbox" name="build" value="Source code handed to you">
+                <span>
+                  <strong>The source code, handed to you</strong>
+                  <em>Full code and setup notes, so you can run and change it yourself.</em>
+                </span>
+              </label>
+
+              <label class="pick">
+                <input type="checkbox" name="build" value="Published by PRISM">
+                <span>
+                  <strong>Published by PRISM</strong>
+                  <em>I host it and keep it online so you do not have to run a server.</em>
+                </span>
+              </label>
+
+              <label class="pick">
+                <input type="checkbox" name="build" value="Move an existing bot's setup over">
+                <span>
+                  <strong>Move an existing bot's setup over</strong>
+                  <em>Carl-bot, MEE6, Dyno and friends mapped across, so you do not re-pick every channel and role.</em>
+                </span>
+              </label>
+
+              <label class="pick">
+                <input type="checkbox" name="build" value="Something else">
+                <span>
+                  <strong>Something else</strong>
+                  <em>Describe it in the box further down.</em>
+                </span>
+              </label>
+            </div>
+          </fieldset>
+
+          <div class="order-grid">
+            <label class="order-field">
+              <span>Your server name</span>
+              <input type="text" name="server" placeholder="e.g. Quiet Corner" autocomplete="off">
+            </label>
+            <label class="order-field">
+              <span>Server size (roughly)</span>
+              <select name="size">
+                <option value="Under 100 members">Under 100 members</option>
+                <option value="100 - 1,000 members" selected>100 - 1,000 members</option>
+                <option value="1,000 - 10,000 members">1,000 - 10,000 members</option>
+                <option value="Over 10,000 members">Over 10,000 members</option>
+              </select>
+            </label>
+            <label class="order-field">
+              <span>How soon</span>
+              <select name="when">
+                <option value="No rush">No rush</option>
+                <option value="Within a month" selected>Within a month</option>
+                <option value="As soon as possible">As soon as possible</option>
+              </select>
+            </label>
+            <label class="order-field">
+              <span>Branding, if you want your own</span>
+              <input type="text" name="branding" placeholder="Name, colours, a link to a picture" autocomplete="off">
+            </label>
           </div>
 
-          <div class="order-card">
-            <h3>Get in touch</h3>
-            <p>Email is best. Messages usually get a reply the same day.</p>
-            <a class="btn order-btn" href="mailto:sxxiii.editz@gmail.com?subject=PRISM%20custom%20order">
-              Order via Email
-            </a>
-            <p class="order-mail">sxxiii.editz@gmail.com</p>
-            <p class="order-or">or talk to me on Discord</p>
+          <label class="order-field order-wide">
+            <span>Anything else</span>
+            <textarea name="notes" rows="4" placeholder="The parts of your current setup that must keep working, bots you are replacing, or rules you always enforce."></textarea>
+          </label>
+
+          <div class="order-actions">
+            <button class="btn" type="button" id="order-send">Order via Email</button>
             <a class="link" href="https://discord.gg/wRyCRF75At" target="_blank" rel="noopener noreferrer">
-              Join the support server <span aria-hidden="true">›</span>
+              or ask first on Discord <span aria-hidden="true">›</span>
             </a>
+          </div>
+
+          <p class="order-note">
+            This opens your email app with everything above already written. Nothing is sent
+            until you press send there. If no mail app opens, copy the address instead:
+            <strong>sxxiii.editz@gmail.com</strong>
+          </p>
+          <div class="order-fallback" id="order-fallback" hidden>
+            <p><strong>If nothing opened,</strong> copy this into an email to
+              sxxiii.editz@gmail.com:</p>
+            <textarea id="order-copy" rows="10" readonly></textarea>
+            <button class="btn secondary" type="button" id="order-copy-btn">Copy the text</button>
+            <p class="order-copied" id="order-copied" hidden>Copied.</p>
           </div>
         </div>
       </div>
@@ -230,7 +328,7 @@
           <li><h3>Sign-in checked twice</h3><p>Discord confirms who you are. Then our server checks that you own the server or can manage it.</p></li>
           <li><h3>Forms cannot be faked</h3><p>Every change needs a private token from your session. Other websites cannot send it for you.</p></li>
           <li><h3>Owner decides who runs</h3><p>A server only works after the owner activates it. Until then, nothing happens there.</p></li>
-          <li><h3>Text, not pictures</h3><p>PRISM never downloads images or files. Anything illegal is reported to Discord and NCMEC.</p></li>
+          <li><h3>Text, not pictures</h3><p>PRISM never downloads images or files. A child-safety case tells your staff how to report it.</p></li>
         </ul>
       </div>
     </section>
@@ -259,6 +357,7 @@
           <a href="#start">How it works</a>
           <a href="#safety">Safety</a>
           <a href="#order">Custom orders</a>
+          <a href="questions.html">Questions</a>
           <a href="https://dashboard.prismbot.cc.cd/guilds">Dashboard</a>
           <a href="https://discord.gg/wRyCRF75At" target="_blank" rel="noopener noreferrer">Support</a>
           <a href="terms.html">Terms</a>
@@ -268,7 +367,7 @@
       </div>
       <p class="legal">
         PRISM only stores names and message text, and only to keep your server safe. Suspected child abuse material is
-        reported to Discord and NCMEC and is never downloaded. PRISM is a separate project and is not made by Discord.
+        never downloaded or forwarded, and the case tells your staff how to report it. PRISM is a separate project and is not made by Discord.
       </p>
       <p class="copy">© 2026 PRISM</p>
     </div>

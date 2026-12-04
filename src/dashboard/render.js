@@ -348,19 +348,27 @@ ${flashHtml(flash)}
 
   <section class="form">
     <h2>Punishment ladder</h2>
-    <p class="hint">Defaults: CSAM and NSFW ban, lesser spam is deleted and timed out.</p>
+    <p class="hint">
+      CSAM is always a ban and cannot be lowered. NSFW spam bans by default.
+      Everything else uses the action you pick below.
+    </p>
     <div class="row">${actionsRow}</div>
     <div class="row">${timeoutRow}</div>
   </section>
 
   <section class="form">
     <h2>Escalation</h2>
-    <p class="hint">"More than 2 in a week" — the 3rd case escalates, and fresh accounts get kicked instead of a timeout.</p>
+    <p class="hint">
+      The rule in plain words: two offences in a week is a warning. The
+      <strong>third</strong> one escalates. A new account is kicked; a new account
+      with no picture and no banner is treated as a throwaway and banned; an older
+      account is timed out.
+    </p>
     <div class="checks">${check('escalationEnabled', 'Enable escalation', e.enabled)}</div>
     <div class="row">
-      ${field('Strike threshold', `<input type="number" name="escalationThreshold" min="2" max="10" value="${e.threshold}">`)}
-      ${field('Window (days)', `<input type="number" name="escalationWindowDays" min="1" max="90" value="${e.windowDays}">`)}
-      ${field('New account age (days)', `<input type="number" name="escalationNewAccountDays" min="0" max="365" value="${e.newAccountDays}">`)}
+      ${field('Strike threshold', `<input type="number" name="escalationThreshold" min="2" max="10" value="${e.threshold}">`, '3 means "more than 2".')}
+      ${field('Window (days)', `<input type="number" name="escalationWindowDays" min="1" max="90" value="${e.windowDays}">`, 'Strikes older than this are forgotten.')}
+      ${field('New account age (days)', `<input type="number" name="escalationNewAccountDays" min="0" max="365" value="${e.newAccountDays}">`, '60-90 is about 2-3 months.')}
       ${field(
         'New account action',
         `<select name="escalationNewAccountAction">${optionList(
@@ -371,6 +379,18 @@ ${flashHtml(flash)}
           ],
           e.newAccountAction,
         )}</select>`,
+        'Used when a young account repeats an offence.',
+      )}
+      ${field(
+        'New account with no picture',
+        `<select name="escalationBareProfileAction">${optionList(
+          [
+            { id: 'ban', name: 'Ban' },
+            { id: 'kick', name: 'Kick' },
+          ],
+          e.bareProfileAction ?? 'ban',
+        )}</select>`,
+        'No avatar and no banner. This is what a throwaway looks like.',
       )}
       ${field(
         'Older account action',
@@ -383,7 +403,7 @@ ${flashHtml(flash)}
           e.veteranAction,
         )}</select>`,
       )}
-      ${field('Veteran timeout (minutes)', `<input type="number" name="escalationVeteranMinutes" min="1" max="40320" value="${e.veteranTimeoutMinutes}">`)}
+      ${field('Older account timeout (minutes)', `<input type="number" name="escalationVeteranMinutes" min="1" max="40320" value="${e.veteranTimeoutMinutes}">`, '10080 is one week.')}
     </div>
   </section>
 

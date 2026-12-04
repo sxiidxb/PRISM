@@ -72,6 +72,32 @@ export default {
     if (listed.length) {
       embed.addFields({ name: 'Suggested', value: listed.join('\n'), inline: false });
     }
+
+    // If there is another bot here, say what PRISM can take over from it. This
+    // is the moment an owner decides whether to move, so it belongs in the
+    // reply rather than only on the dashboard.
+    const otherBots = summary.bots ?? [];
+    if (otherBots.length) {
+      const plan = summary.importPlan ?? [];
+      const ready = plan.filter((entry) => entry.status === 'ready').length;
+      const actionable = plan.filter((entry) => entry.status === 'toggle' || entry.status === 'needs-value').length;
+
+      embed.addFields({
+        name: 'Already in this server',
+        value: [
+          otherBots.map((bot) => bot.label).join(', '),
+          ready
+            ? `${ready} of their jobs already match PRISM's settings.`
+            : 'None of their jobs are set up in PRISM yet.',
+          actionable ? `${actionable} can be switched on from the dashboard.` : null,
+          'Their private word lists and command code cannot be read by any bot.',
+        ]
+          .filter(Boolean)
+          .join('\n'),
+        inline: false,
+      });
+    }
+
     if (summary.warnings.length) {
       embed.addFields({
         name: 'Worth checking',

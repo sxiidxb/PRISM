@@ -459,7 +459,7 @@ export function scanPage({ user, guild, scan, flash }) {
   const rows = suggestions.length
     ? suggestions
         .map(
-          (entry) => `<tr>
+          (entry) => `<tr id="pick-${esc(entry.field.replace(/\./g, '-'))}">
         <td>${esc(entry.label)}</td>
         <td>${esc(entry.valueName ?? String(entry.value))}</td>
         <td>${confidencePill(entry.confidence)}</td>
@@ -493,6 +493,102 @@ export function scanPage({ user, guild, scan, flash }) {
           .join(', ')}`
       : 'No native Discord AutoMod rules in this server.';
 
+  const otherBots = scan?.summary?.bots ?? [];
+  const plan = scan?.summary?.importPlan ?? [];
+  const suggestedFields = new Set(suggestions.map((entry) => entry.field));
+
+  // Where a setting that needs a value is actually chosen. A "pick a channel"
+  // row must never send anyone to an anchor that does not exist.
+  const SETTING_PAGE = {
+    'logs.channelId': 'logs',
+    'welcome.channelId': 'community',
+    'autorole.roleIds': 'community',
+    'verification.roleId': 'community',
+    'tickets.staffRoleId': 'community',
+    'tickets.categoryId': 'community',
+    'tickets.logChannelId': 'community',
+    'modmail.inboxChannelId': 'modmail',
+    'modmail.staffRoleId': 'modmail',
+    'websiteFeed.channelId': 'website',
+  };
+  const settingPage = (field) =>
+    SETTING_PAGE[field] ??
+    (String(field).startsWith('automations.') ? 'automations' : null);
+
+  const botChips = otherBots.length
+    ? otherBots
+        .map(
+          (bot) =>
+            `<span class="pill ${bot.key ? 'on' : ''}" title="${esc(bot.id)}">${esc(bot.label)}${
+              bot.key ? '' : ' · no mapping'
+            }</span>`,
+        )
+        .join(' ')
+    : '<span class="muted">No other bots found in the member list.</span>';
+
+  const STATUS_TEXT = {
+    ready: ['Ready', 'on'],
+    toggle: ['Switch it on', 'warn'],
+    'needs-value': ['Pick a channel', 'warn'],
+    manual: ['By hand', ''],
+  };
+
+  const planRows = plan.length
+    ? plan
+        .map((entry) => {
+          const [label, tone] = STATUS_TEXT[entry.status] ?? ['By hand', ''];
+
+          // A row that can be finished with one click gets a button. Everything
+          // else is text, because pretending a click can copy another bot's
+          // private database would be a lie.
+          let action = '<span class="muted">—</span>';
+          if (entry.status === 'toggle' && entry.toggles?.length) {
+            action = `<form method="post" action="/g/${guild.id}/scan/import">
+              <input type="hidden" name="_csrf" value="{{CSRF}}">
+              <input type="hidden" name="action" value="toggle">
+              ${entry.toggles
+                .map((key) => `<input type="hidden" name="key" value="${esc(key)}">`)
+                .join('')}
+              <button class="btn secondary" type="submit">Turn on</button>
+            </form>`;
+          } else if (entry.status === 'toggle' && entry.module) {
+            action = `<form method="post" action="/g/${guild.id}/scan/import">
+              <input type="hidden" name="_csrf" value="{{CSRF}}">
+              <input type="hidden" name="action" value="module">
+              <input type="hidden" name="key" value="${esc(entry.module)}">
+              <button class="btn secondary" type="submit">Turn on</button>
+            </form>`;
+          } else if (entry.status === 'needs-value' && entry.field) {
+            // Point at the row below when the scan already has a channel for
+            // this field, otherwise at the page where it is actually chosen.
+            const page = settingPage(entry.field);
+            const href = suggestedFields.has(entry.field)
+              ? `#pick-${entry.field.replace(/\./g, '-')}`
+              : page
+                ? `/g/${guild.id}/${page}`
+                : null;
+            action = href
+              ? `<a class="btn secondary" href="${esc(href)}">${suggestedFields.has(entry.field) ? 'Choose below' : 'Set this up'}</a>`
+              : '<span class="muted">—</span>';
+          }
+
+          return `<tr>
+        <td>${esc(entry.bot)}</td>
+        <td>${esc(entry.area ?? 'Everything it does')}</td>
+        <td>${esc(entry.prism ?? 'Nothing equivalent')}</td>
+        <td><span class="pill ${tone}">${label}</span></td>
+        <td>${action}</td>
+      </tr>${
+        entry.detail
+          ? `<tr><td colspan="5" class="muted">${esc(entry.detail)}</td></tr>`
+          : ''
+      }`;
+        })
+        .join('')
+    : '';
+
+  const readyCount = plan.filter((entry) => entry.status === 'ready').length;
+
   return shell({
     title: 'Server scan',
     user,
@@ -522,6 +618,33 @@ ${flashHtml(flash)}
     <input type="hidden" name="_csrf" value="{{CSRF}}">
     <button class="btn" type="submit">${hasScan ? 'Scan again' : 'Scan this server'}</button>
   </form>
+</section>
+
+<section class="form">
+  <h2>Moving over from another bot</h2>
+  <p class="hint">
+    Bots already in this server: ${botChips}
+  </p>
+  ${
+    plan.length
+      ? `<p class="hint">
+          ${readyCount} of ${plan.length} of their jobs already line up with PRISM.
+          Read the right-hand column: anything marked <span class="pill warn">Switch it on</span>
+          or <span class="pill warn">Pick a channel</span> takes one click below, and
+          <span class="pill">By hand</span> means it genuinely cannot be copied.
+        </p>
+        <table><thead><tr><th>Bot</th><th>What it does now</th><th>What PRISM uses</th><th>State</th><th></th></tr></thead>
+        <tbody>${planRows}</tbody></table>
+        <p class="hint" style="margin-top:14px">
+          Their word lists, command code and old case history live in their own private databases.
+          Nothing can read those, including PRISM. This carries the server's structure across, so you
+          do not pick the same channels and roles again.
+        </p>`
+      : `<p class="hint">
+          No known bots were found, so there is nothing to map. If you are moving from one, add it and
+          run the scan again.
+        </p>`
+  }
 </section>
 
 <section class="form">

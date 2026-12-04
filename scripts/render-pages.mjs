@@ -86,6 +86,18 @@ const pages = {
             { id: '2', name: 'Mention spam', kind: 'mention-spam', keywords: [], actions: [{ type: 'timeout', minutes: 10 }], enabled: true },
           ],
         },
+        bots: [
+          { id: '601', name: 'Carl-bot', key: 'carl', label: 'Carl-bot' },
+          { id: '602', name: 'MEE6', key: 'mee6', label: 'MEE6' },
+        ],
+        importPlan: [
+          { bot: 'Carl-bot', known: true, area: 'Logging', prism: 'Event logs', status: 'needs-value', field: 'logs.channelId', toggles: [], module: null, detail: null },
+          { bot: 'Carl-bot', known: true, area: 'Auto-mod', prism: 'Spam, invite and duplicate filters', status: 'ready', field: null, toggles: ['spam', 'invites', 'duplicate'], module: null, detail: null },
+          { bot: 'Carl-bot', known: true, area: 'Sticky notes', prism: 'Sticky message', status: 'needs-value', field: 'automations.sticky.channelId', toggles: [], module: null, detail: null },
+          { bot: 'MEE6', known: true, area: 'Levels and ranks', prism: 'Activity points, /rank and leaderboard', status: 'toggle', field: null, toggles: [], module: 'pulse', detail: 'Levels start from zero; switching over does not carry old totals.' },
+          { bot: 'MEE6', known: true, area: 'Auto-mod', prism: 'Spam and caps filters', status: 'toggle', field: null, toggles: ['spam', 'caps'], module: null, detail: null },
+          { bot: 'MEE6', known: true, area: 'Custom commands', prism: 'Auto-responders', status: 'manual', field: null, toggles: [], module: null, detail: 'The wording has to be re-entered; MEE6 keeps it privately.' },
+        ],
       },
       warnings: ['"Muted" is at or above the bot\'s role, so the bot cannot apply it. Move the PRISM role above it.'],
       applied: [],

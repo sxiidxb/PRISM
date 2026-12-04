@@ -1,4 +1,4 @@
-import { hasPhrase } from './normalize.js';
+import { hasPhrase, hasSeparatedLetters } from './normalize.js';
 
 export const SEVERITY_RANK = { low: 1, medium: 2, high: 3, critical: 4 };
 export const SEVERITY_ORDER = ['critical', 'high', 'medium', 'low'];
@@ -60,9 +60,11 @@ export const RULES = [
     category: 'csam',
     severity: 'critical',
     match: (ctx) =>
-      hasWord(ctx, ['cheese pizza']) ||
+      hasWord(ctx, ['cheese pizza', 'cheese pizzas', 'cheeze pizza', 'chez pizza']) ||
       ctx.compact.includes('cheesepizza') ||
-      ctx.squashedCompact.includes('cheesepizza'),
+      ctx.squashedCompact.includes('cheesepizza') ||
+      ctx.compact.includes('cheezepizza') ||
+      ctx.squashedCompact.includes('cheezepizza'),
   },
   {
     id: 'csam.explicit_language',
@@ -141,7 +143,24 @@ export const RULES = [
         'jerk off',
         'masturbate',
         'masturbating',
-      ]),
+        '18+',
+        'nude pics',
+        'nude pics dm',
+        'send nudes',
+        'cp links',
+        'dropbox nudes',
+        'mega nudes',
+        'leaked onlyfans',
+        'premium snap',
+        'snap premium',
+        'onlyfans leaks',
+        'telegram nudes',
+      ]) ||
+      // Spacing and punctuation tricks: "n u d e s", "p-o-r-n", "p orn". The
+      // phrase list above already covers the plain spellings.
+      ['nudes', 'porn', 'nsfw', 'onlyfans', 'hentai'].some((word) =>
+        hasSeparatedLetters(ctx.raw, word),
+      ),
   },
   {
     id: 'nsfw.solicitation',
@@ -150,9 +169,22 @@ export const RULES = [
     severity: 'high',
     nsfwAllowed: true,
     match: (ctx) =>
-      hasWord(ctx, ['nude leaks', 'nudes leak', 'leaked nudes', 'nude leak', 'sex tape']) ||
-      (hasWord(ctx, ['send', 'sending', 'trade', 'trading', 'dm', 'dms', 'drop', 'leak', 'leaks']) &&
-        hasWord(ctx, ['nudes', 'nude', 'porn', 'cp'])),
+      hasWord(ctx, [
+        'nude leaks',
+        'nudes leak',
+        'leaked nudes',
+        'nude leak',
+        'sex tape',
+        'sell nudes',
+        'selling nudes',
+        'buy nudes',
+        'trade nudes',
+        'nudes for sale',
+        'cp for sale',
+        'drop nudes',
+      ]) ||
+      (hasWord(ctx, ['send', 'sending', 'trade', 'trading', 'dm', 'dms', 'drop', 'leak', 'leaks', 'sell', 'selling', 'buy', 'buying']) &&
+        hasWord(ctx, ['nudes', 'nude', 'porn', 'cp', 'nsfw', 'onlyfans'])),
   },
   {
     id: 'nsfw.domain',
@@ -160,7 +192,13 @@ export const RULES = [
     category: 'nsfw',
     severity: 'high',
     nsfwAllowed: true,
-    match: (ctx) => NSFW_DOMAIN.test(ctx.lower),
+    match: (ctx) =>
+      NSFW_DOMAIN.test(ctx.lower) ||
+      // Link shorteners tucked behind an NSFW phrase are the usual pattern:
+      // "nudes here -> bit.ly/xxx". The phrase rule already fires; this catches
+      // the bare shortener on its own only when it sits next to that wording.
+      (/(bit\.ly|tinyurl\.com|cutt\.ly|is\.gd|t\.co)\//i.test(ctx.lower) &&
+        hasWord(ctx, ['nudes', 'nude', 'porn', 'nsfw', 'onlyfans', 'cp'])),
   },
 
   // ---------------------------------------------------------------- Spam

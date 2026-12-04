@@ -675,6 +675,9 @@ export function startDashboard(client) {
     config.escalation.newAccountAction = ['kick', 'ban', 'timeout'].includes(body.escalationNewAccountAction)
       ? body.escalationNewAccountAction
       : config.escalation.newAccountAction;
+    config.escalation.bareProfileAction = ['kick', 'ban'].includes(body.escalationBareProfileAction)
+      ? body.escalationBareProfileAction
+      : (config.escalation.bareProfileAction ?? 'ban');
     config.escalation.veteranAction = ['kick', 'ban', 'timeout'].includes(body.escalationVeteranAction)
       ? body.escalationVeteranAction
       : config.escalation.veteranAction;
@@ -907,6 +910,60 @@ export function startDashboard(client) {
 
     return res.redirect(
       `/g/${req.guild.id}/scan?${applied ? 'ok' : 'err'}=${encodeURIComponent(message)}`,
+    );
+  });
+
+  // Switch on the PRISM equivalents of another bot's jobs, from the import plan.
+  // Only a whitelist of automation keys and module names can be switched:
+  // anything else in the form is ignored, so this cannot be used to write an
+  // arbitrary setting.
+  app.post('/g/:id/scan/import', requireSession, requireGuild, requireLicense, (req, res) => {
+    const action = str(req.body, 'action');
+    const key = str(req.body, 'key');
+
+    const IMPORTABLE = new Set([
+      'antiRaid',
+      'antiNuke',
+      'spam',
+      'duplicate',
+      'caps',
+      'massMention',
+      'invites',
+      'phishing',
+      'newAccountFilter',
+    ]);
+    const MODULES = new Set(['shield', 'onboarding', 'pulse', 'desk', 'spark', 'modmail']);
+
+    let changed = 0;
+    let problem = null;
+
+    if (action === 'toggle') {
+      const keys = Array.isArray(req.body.key) ? req.body.key : [key];
+      for (const entry of keys.map(String)) {
+        if (!IMPORTABLE.has(entry)) continue;
+        if (!req.config.automations?.[entry]) continue;
+        req.config.automations[entry].enabled = true;
+        changed += 1;
+      }
+      if (!changed) problem = 'That switch is not one PRISM can carry over.';
+    } else if (action === 'module') {
+      if (!MODULES.has(key)) {
+        problem = 'That module does not exist.';
+      } else if (req.config.modules?.[key] === true) {
+        problem = 'That module is already on.';
+      } else {
+        req.config.modules[key] = true;
+        changed = 1;
+      }
+    } else {
+      problem = 'Nothing to import.';
+    }
+
+    if (changed) client.store.touchGuild(req.guild.id);
+
+    const message = problem ?? `Turned on ${changed} ${changed === 1 ? 'job' : 'jobs'} for this server.`;
+    return res.redirect(
+      `/g/${req.guild.id}/scan?${problem ? 'err' : 'ok'}=${encodeURIComponent(message)}`,
     );
   });
 

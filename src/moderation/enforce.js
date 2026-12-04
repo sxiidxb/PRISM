@@ -114,6 +114,20 @@ export function buildCaseEmbed(entry, { guildName } = {}) {
     inline: true,
   });
 
+  // Say which rung of the ladder was used, so a kick is never a mystery.
+  const ESCALATION_NOTE = {
+    'csam-floor': 'Suspected child-safety material. Always a ban, and a report to Discord Trust & Safety.',
+    'young-account': 'Repeat offence on a new account, so it was kicked instead of timed out.',
+    'young-and-bare': 'Repeat offence on a new account with no picture or banner, so it was banned as a throwaway.',
+    'older-account': 'Repeat offence on an established account, so it was timed out for a week.',
+  };
+  if (entry.escalationReason && ESCALATION_NOTE[entry.escalationReason]) {
+    embed.addFields({ name: 'Why this action', value: ESCALATION_NOTE[entry.escalationReason] });
+  }
+  if (entry.profileNote) {
+    embed.addFields({ name: 'Account signals', value: truncate(entry.profileNote, 200) });
+  }
+
   if (entry.matched?.length) {
     embed.addFields({
       name: 'Rules matched',

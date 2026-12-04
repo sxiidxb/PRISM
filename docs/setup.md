@@ -104,13 +104,14 @@ The permission integer is `1426899594486`. It is the sum of the named list in
 | `GET /dashboard/:guildId/:page` | Redirects to `/g/<guildId>/<page>` (whitelisted pages) |
 | `GET /setup-error` | Explains a missing `CLIENT_ID` instead of showing a dead button |
 | `POST /logout` | Ends the session |
+| `GET /questions` | Site page: the questions people ask before adding PRISM (static) |
 
 Feature pages under `/g/<guildId>/`: overview, activation, modules, moderation,
 username, community, automations, modmail, website, scheduled, **scan**, send,
-logs, cases. Admin: `/admin`.
+logs, cases. Admin: `/admin`. The other bot's jobs are switched on by
+`POST /g/:id/scan/import`.
 
 ## 5. Automatic scan on join
-
 `Events.GuildCreate` triggers a scan two seconds after the join (Discord has not
 always settled its caches at `GuildCreate`). The result is stored on the guild
 config under `scanned` and appears on the **Server scan** page and as a banner on
@@ -126,12 +127,68 @@ What it reads: channel names, topics, categories, role names and positions, the
 bot's own role hierarchy, and Discord's native AutoMod rules via
 `guild.autoModerationRules.fetch()`.
 
+### Moving over from another bot
+
+The scan also looks at the other bots in the member cache and builds an import
+plan: which of their jobs PRISM has an equivalent for, and whether this server is
+already set up for it. This is what stops an owner re-picking every channel and
+role they chose years ago.
+
+The plan has four states:
+
+| State | Meaning | What the owner does |
+| --- | --- | --- |
+| `ready` | PRISM already has this set up | Nothing |
+| `toggle` | A switch or module exists but is off | **Turn on** (one click) |
+| `needs-value` | The setting exists but has no channel or role | **Choose below**, or a link to the page that owns it |
+| `manual` | Nothing can be copied | Rebuild it by hand |
+
+`POST /g/:id/scan/import` handles the two one-click cases. It accepts only the
+automation keys and module names in its own whitelists, so a forged form cannot
+write an arbitrary setting.
+
+Detection is by bot username, not id: the username is visible in every server,
+where an id recalled from memory silently stops matching. Bots with no known
+mapping are still listed by name, marked `manual`, with a line saying why.
+
 What it cannot read: another bot's database. Carl-bot, Sapphire and similar keep
 settings on their own servers. Moving from one of them means the *structure* is
 mapped (which channel is for logs, which role is staff), while their internal
-word lists and thresholds must be entered once.
+word lists, command code and case history must be entered once.
 
-## 6. Troubleshooting
+## 6. The punishment ladder
+
+This is the rule the owner asked for, and it lives in one place:
+`src/moderation/penalty.js`. Nothing in the dashboard can lower the first rung.
+
+1. **Child-safety material is an immediate ban.** A match on any rule whose
+   `category` is `csam` bans, whatever `config.actions.critical` says. The check
+   is on the category, not the severity, because other `critical` rules are not
+   CSAM and may reasonably be set to `delete`. Tested in
+   `scripts/test-enforcement.mjs` and again in `scripts/test-dashboard.mjs` after
+   a form save tries to set it to `delete`.
+2. **NSFW spam is a ban on the first message.** It arrives as severity `high`
+   with `actions.high = 'ban'`, so no ladder is involved.
+3. **Everything else uses the per-severity action.** Two cases in the window stay
+   on that rung.
+4. **The third case in the window escalates** ("more than 2 times in a week"):
+   - account younger than `escalation.newAccountDays` (default 90) → **kick**
+   - the same, and the profile looks unused → **ban**
+   - older account → a week-long timeout (`veteranTimeoutMinutes`, default 10080)
+
+"Profile looks unused" is `checkProfile()` in `src/util/profile.js`. It needs a
+missing avatar **and** a second signal (no banner, or an auto-generated-looking
+handle). A single missing avatar is common enough that it is not a signal on its
+own, because banning a real member costs more than missing a bot.
+
+The escalation is skipped when the base action is already `ban`, `none`, `warn` or
+`delete`: there is nothing to escalate to, and delete/warn are deliberate choices.
+
+The case embed explains which rung was used, under **Why this action**, and lists
+the profile signals under **Account signals**, so a kick is never a mystery to the
+staff reading it.
+
+## 7. Troubleshooting
 
 | Symptom | Cause |
 | --- | --- |

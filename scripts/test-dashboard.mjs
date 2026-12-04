@@ -138,7 +138,17 @@ const makeGuild = (id, name) => ({
       ['399999999999999999', { id: '399999999999999999', name: 'Staff', position: 3, managed: false }],
     ]),
   },
-  members: { me: { permissions, roles: { highest: { id: '388888888888888888', name: 'PRISM', position: 8 } } } },
+  members: {
+    me: { permissions, roles: { highest: { id: '388888888888888888', name: 'PRISM', position: 8 } } },
+    // A server that has been running Carl-bot for years, which is exactly the
+    // case the import plan exists for.
+    cache: new Map([
+      [
+        '366666666666666661',
+        { id: '366666666666666661', user: { id: '366666666666666661', bot: true, username: 'Carl-bot' } },
+      ],
+    ]),
+  },
   autoModerationRules: { fetch: async () => new Map() },
 });
 
@@ -296,6 +306,57 @@ try {
     assert.equal(res.status, 200, `/${page} opens when active`);
     assert.match(res.text, /name="_csrf"/, `/${page} has a form token`);
   }
+
+  // 7a. The moderation page explains the escalation rule in plain words and
+  // saves the bare-profile action, so the owner's "no picture means throwaway"
+  // rule is real and not hard-coded.
+  const modPage = await get(`/g/${GUILD_ID}/moderation`);
+  assert.equal(modPage.status, 200, '/moderation opens when active');
+  assert.ok(modPage.text.includes('New account with no picture'), 'the bare-profile rule is editable');
+  assert.ok(modPage.text.includes('throwaway'), 'it is explained as a throwaway account');
+  assert.ok(modPage.text.includes('CSAM is always a ban'), 'the ban floor is stated');
+
+  const modToken = csrfFrom(modPage.text);
+  const savedMod = await get(`/g/${GUILD_ID}/moderation`, {
+    method: 'POST',
+    body: new URLSearchParams({
+      _csrf: modToken,
+      enabled: 'on',
+      deleteMessages: 'on',
+      dmUser: 'on',
+      actionCritical: 'delete', // try to lower the floor
+      actionHigh: 'ban',
+      actionMedium: 'timeout',
+      actionLow: 'delete',
+      escalationEnabled: 'on',
+      escalationThreshold: '3',
+      escalationWindowDays: '7',
+      escalationNewAccountDays: '60',
+      escalationNewAccountAction: 'kick',
+      escalationBareProfileAction: 'ban',
+      escalationVeteranAction: 'timeout',
+      escalationVeteranMinutes: '10080',
+    }).toString(),
+  });
+  assert.equal(savedMod.status, 302, 'moderation form saves');
+
+  const modConfig = store.getGuild(GUILD_ID);
+  assert.equal(modConfig.escalation.bareProfileAction, 'ban', 'bare-profile action saved');
+  assert.equal(modConfig.escalation.newAccountDays, 60, 'young-account age saved');
+  assert.equal(modConfig.escalation.threshold, 3, 'threshold saved');
+
+  // Lowering CSAM to "delete" must still ban: the floor lives in code, not in
+  // the form, so a mistaken save can never weaken it.
+  const { resolvePenalty } = await import('../src/moderation/penalty.js');
+  const floor = resolvePenalty({
+    severity: 'critical',
+    category: 'csam',
+    strikes: 0,
+    accountAgeDays: 900,
+    config: modConfig,
+  });
+  assert.equal(floor.action, 'ban', 'CSAM still bans even after the form tried to lower it');
+  console.log('ok: moderation explains and stores the escalation rule');
 
   // The scheduled page has no form until something is queued, so it is checked
   // for opening here and for its token once rows exist, below.
@@ -625,6 +686,62 @@ try {
   console.log('ok: ticket settings save and the panel posts for real');
   console.log('ok: scheduled page lists posts and giveaways, and both actions work');
   console.log('ok: server scan finds channels and applies a suggestion');
+
+  // 8a2. The import plan names the bot that is already here, and its switches
+  // can be turned on from the dashboard without a second scan.
+  assert.ok(
+    store.getGuild(GUILD_ID).scanned.summary.importPlan.some((entry) => entry.bot === 'Carl-bot'),
+    'the scan records the import plan',
+  );
+
+  const planPage = await get(`/g/${GUILD_ID}/scan`);
+  assert.ok(planPage.text.includes('Moving over from another bot'), 'the import section is on the page');
+  assert.ok(planPage.text.includes('Carl-bot'), 'the bot already here is named');
+
+  // A "choose below" link must land on a row that exists, otherwise the button
+  // is a dead end. Every in-page link on this page is checked, not just the
+  // ones the plan happens to produce today.
+  const anchors = new Set([...planPage.text.matchAll(/id="([^"]+)"/g)].map((m) => m[1]));
+  const inPageLinks = [...planPage.text.matchAll(/href="#([^"]+)"/g)].map((m) => m[1]);
+  for (const target of inPageLinks) {
+    assert.ok(anchors.has(target), `in-page link #${target} resolves to a real element`);
+  }
+  const importToken = csrfFrom(planPage.text);
+  const beforeSpam = store.getGuild(GUILD_ID).automations.caps.enabled;
+
+  const turnedOn = await get(`/g/${GUILD_ID}/scan/import`, {
+    method: 'POST',
+    body: new URLSearchParams({ _csrf: importToken, action: 'toggle', key: 'caps' }).toString(),
+  });
+  assert.equal(turnedOn.status, 302, 'import applies');
+  assert.match(turnedOn.location, /ok=/, 'it reports success');
+  assert.equal(store.getGuild(GUILD_ID).automations.caps.enabled, true, 'the switch is really on');
+  assert.notEqual(beforeSpam, true, 'it was off before the import');
+
+  // A key outside the whitelist must be ignored, even with a valid token.
+  const stickyBefore = store.getGuild(GUILD_ID).automations.sticky.enabled;
+  const hostileImport = await get(`/g/${GUILD_ID}/scan/import`, {
+    method: 'POST',
+    body: new URLSearchParams({ _csrf: importToken, action: 'toggle', key: 'sticky' }).toString(),
+  });
+  assert.equal(hostileImport.status, 302);
+  assert.match(hostileImport.location, /err=/, 'an unknown switch is refused, not silently accepted');
+  assert.equal(
+    store.getGuild(GUILD_ID).automations.sticky.enabled,
+    stickyBefore,
+    'an unknown switch was not touched',
+  );
+
+  // A module can be switched on the same way.
+  const moduleOn = await get(`/g/${GUILD_ID}/scan/import`, {
+    method: 'POST',
+    body: new URLSearchParams({ _csrf: importToken, action: 'module', key: 'pulse' }).toString(),
+  });
+  assert.equal(moduleOn.status, 302);
+  assert.equal(store.getGuild(GUILD_ID).modules.pulse, true, 'the levels module is on');
+
+  console.log('ok: the import plan names the existing bot and switches its jobs on');
+  console.log('ok: every in-page link on the scan page resolves');
   console.log('ok: config API requires a session and hides licence internals');
   console.log('ok: send-message API explains invalid input');
   console.log('ok: website webhook needs the guild token, not a cookie');
