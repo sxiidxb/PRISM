@@ -291,7 +291,7 @@ code {
 
 /* showcase */
 .showcase {
-  display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 18px;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(272px, 1fr)); gap: 18px; margin-top: 18px;
 }
 .show-card {
   background: var(--soft);
@@ -493,3 +493,5 @@ footer { border-top: 1px solid var(--line); padding: 28px 0 40px; font-size: 12p
 .fx-not li { margin-bottom: 12px; line-height: 1.6; color: rgba(29,29,31,.72); }
 .fx-not strong { color: #1d1d1f; }
 @media (max-width: 560px) { .fx { padding-top: 96px; } .fx-cmds { grid-template-columns: 1fr; border-radius: 14px; } }
+
+/* Three-up showcase needs to wrap rather than squeeze six cards into one row. */

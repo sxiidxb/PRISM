@@ -13,6 +13,7 @@ export const CATEGORIES = [
   { id: 'moderation', label: 'Moderation', hint: 'Punish, clean up, slow down' },
   { id: 'protection', label: 'Protection', hint: 'Scanning and cases' },
   { id: 'community', label: 'Community', hint: 'Polls, announcements, roles' },
+  { id: 'growth', label: 'Building and growing', hint: 'Set a server up, and keep it active' },
   { id: 'support', label: 'Support', hint: 'Tickets and ModMail' },
   { id: 'utility', label: 'Utility', hint: 'Information commands' },
   { id: 'owner', label: 'Owner', hint: 'Bot-level controls' },
@@ -47,6 +48,18 @@ export const COMMAND_META = {
   rank: { category: 'community', note: 'Your XP and level' },
   leaderboard: { category: 'community', note: 'Top members by XP' },
 
+  // Scheduled posts keep their own group: `/schedule` without `/schedule-list`
+  // and `/schedule-cancel` is a one-way door, and those are the commands people
+  // go looking for after they have already scheduled something, not before.
+  schedule: { category: 'community', note: 'Post something later' },
+  'schedule-list': { category: 'community', note: 'List scheduled posts' },
+  'schedule-cancel': { category: 'community', note: 'Cancel a scheduled post' },
+
+  // Growth: the two features that set a server up rather than police it.
+  'prism-build': { category: 'growth', note: 'Describe a server and PRISM builds it' },
+  giveaway: { category: 'growth', note: 'Run a timed giveaway with a spinner wheel' },
+  suggestion: { category: 'growth', note: 'Approve or decline a suggestion' },
+
   say: { category: 'utility', note: 'Send a message as PRISM' },
   help: { category: 'utility', note: 'What PRISM can do' },
   ping: { category: 'utility', note: 'Check PRISM is awake' },
@@ -59,6 +72,7 @@ export const COMMAND_META = {
   'mm-reply': { category: 'support', note: 'Reply to a ModMail thread' },
   'mm-areply': { category: 'support', note: 'Reply anonymously' },
   'mm-snippet': { category: 'support', note: 'Reply with a saved snippet' },
+  'mm-snippet-add': { category: 'support', note: 'Save a ModMail snippet' },
   'mm-close': { category: 'support', note: 'Close a ModMail thread' },
 };
 
