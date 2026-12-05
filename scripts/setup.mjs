@@ -70,6 +70,20 @@ function envValue(text, key) {
   return match ? match[1].trim().replace(/^["']|["']$/g, '') : '';
 }
 
+/**
+ * The OAuth redirect the dashboard expects.
+ *
+ * Taken from `.env` rather than assumed, because a published dashboard and a local
+ * one need different values and only the person running it knows which they have.
+ * `DASHBOARD_BASE_URL` is the canonical setting; without it the default local
+ * address is what the dashboard would send anyway.
+ */
+function dashboardRedirect() {
+  const text = readEnv();
+  const base = envValue(text, 'DASHBOARD_BASE_URL') || `http://127.0.0.1:${envValue(text, 'DASHBOARD_PORT') || 3000}`;
+  return `${base.replace(/\/+$/, '')}/callback`;
+}
+
 // ------------------------------------------------------------------ --check
 
 if (process.argv.includes('--check')) {
@@ -159,6 +173,30 @@ async function runPage() {
     if (req.method === 'GET' && url.pathname === '/healthz') {
       res.writeHead(200, { 'content-type': 'application/json' });
       return res.end(JSON.stringify({ ok: true }));
+    }
+
+    // Whether Discord will accept the dashboard's redirect. This is checked against
+    // the app object rather than assumed, because the failure it prevents is
+    // invisible: Discord shows its own error page before the secret is ever used, so
+    // a missing redirect reads as a broken secret.
+    if (req.method === 'GET' && url.pathname === '/redirect-state') {
+      const token = envValue(readEnv(), 'DISCORD_TOKEN');
+      const wanted = dashboardRedirect();
+      if (!token) return sendJson(res, 400, { ok: false, error: 'No token saved yet.' });
+
+      const result = await fetchApplication({ token });
+      if (!result.ok) return sendJson(res, 400, { ok: false, error: result.detail });
+
+      const registered = Array.isArray(result.app.redirect_uris) ? result.app.redirect_uris : [];
+      return sendJson(res, 200, {
+        ok: true,
+        wanted,
+        registered,
+        matches: registered.includes(wanted),
+        // Discord only returns this on some endpoints, so "unknown" is honest when
+        // the field is absent rather than claiming a failure.
+        known: Array.isArray(result.app.redirect_uris),
+      });
     }
 
     if (req.method === 'POST' && url.pathname === '/save') {
@@ -499,18 +537,42 @@ const SCRIPT = `
   if (__INVITE__) $('invite').href = __INVITE__;
   var showToken = $('showtoken');
   if (showToken) showToken.addEventListener('click', function(){ $('step1').classList.remove('hidden'); $('token').focus(); });
+
+  // Tell the person whether Discord already accepts the dashboard's redirect. The
+  // API cannot set it, so the only useful thing this can do is say clearly that it
+  // is missing, and where to add it.
+  function checkRedirect(){
+    var box = $('redirectstate');
+    if (!box || !__HAS_APP__) return;
+    fetch('/redirect-state').then(function(res){ return res.json(); }).then(function(body){
+      if (!body.ok) { box.textContent = ''; return; }
+      if (!body.known) {
+        box.innerHTML = 'Could not read the registered redirects. Check the OAuth2 page yourself.';
+        return;
+      }
+      if (body.matches) {
+        box.innerHTML = '<span style="color:#2fe06b">&#10003; This redirect is registered.</span>';
+      } else {
+        box.innerHTML =
+          '<span style="color:#ffb3b3">&#10007; This redirect is NOT registered yet.</span> ' +
+          'Sign-in will fail with "invalid redirect_uri" until you add it. ' +
+          'Developer Portal &rarr; OAuth2 &rarr; Redirects &rarr; Add Redirect, paste the address above, Save. ' +
+          'There is no API for this field, so it has to be done in the portal.';
+      }
+    }).catch(function(){ box.textContent = ''; });
+  }
+  checkRedirect();
 })();
 `;
 function PAGE(state) {
   const appName = state.app ? state.app.name.replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' })[c]) : '';
-  // The address the browser actually used. The OAuth redirect has to be copied from
-  // here rather than guessed, because `localhost` and `127.0.0.1` are different
-  // origins to Discord and a mismatch is the most common sign-in failure.
-  const redirectHere = `http://${state.host || `127.0.0.1:${PORT}`}/callback`;
-  const script = SCRIPT.replaceAll('__INTENTS__', JSON.stringify(state.intents)).replaceAll(
-    '__INVITE__',
-    state.app && state.invite ? JSON.stringify(state.invite) : 'null',
-  );
+  // The address Discord must send the browser back to. It is the DASHBOARD's
+  // address, not this page's: setup listens on a different port, and using it here
+  // would send every sign-in to a page that does not handle callbacks.
+  const redirectHere = dashboardRedirect();
+  const script = SCRIPT.replaceAll('__INTENTS__', JSON.stringify(state.intents))
+    .replaceAll('__INVITE__', state.app && state.invite ? JSON.stringify(state.invite) : 'null')
+    .replaceAll('__HAS_APP__', state.app ? 'true' : 'false');
   const html = `<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8">
@@ -612,7 +674,8 @@ function PAGE(state) {
       The dashboard's OAuth redirect must be exactly
       <code>${redirectHere}</code> &mdash; copied character for character into the same OAuth2 page.
     </p>
-    ${state.app ? `<p class="hint"><button id="showtoken" class="btn secondary" style="padding:6px 14px;font-size:13px">Change the token instead</button></p>` : ''}
+    <div id="redirectstate" class="hint" style="margin-top:8px"></div>
+    <p class="hint"><button id="showtoken" class="btn secondary" style="padding:6px 14px;font-size:13px">Change the token instead</button></p>
   </div>
 
   <div id="step5" class="card ${state.app ? '' : 'hidden'}">

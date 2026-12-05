@@ -42,6 +42,7 @@ globalThis.fetch = async (url, init) => {
       flags: (1 << 15) | (1 << 19),
       approximate_guild_count: 2,
       owner: { id: '1052909930073567232' },
+      redirect_uris: [],
     }), { status: 200, headers: { 'content-type': 'application/json' } });
   }
   if (String(url).endsWith('/oauth2/token')) {
@@ -138,7 +139,23 @@ try {
   assert.match(env, /^OWNER_DISCORD_ID=1052909930073567232$/m, 'the app owner becomes the bot owner');
   console.log('  ok  .env has the token, the matching CLIENT_ID and the owner');
 
-  // Exposure checks. Each of these has been a real way tokens leak.
+  // The redirect hint must point at the DASHBOARD, not at this page. Setup listens
+  // on a different port; sending OAuth there would land on a 404 after sign-in.
+  const hintPage = await (await fetch(base)).text();
+  assert.ok(hintPage.includes('/callback'), 'the page shows the redirect');
+  assert.ok(!hintPage.includes(`127.0.0.1:${port}/callback`), 'the redirect is not the setup port');
+  console.log('  ok  the redirect hint is the dashboard, not the setup page');
+
+  // And whether it is registered must be answered from the app object, because
+  // Discord rejects the sign-in before the secret is used when it is missing.
+  const redirect = await (await fetch(`${base}/redirect-state`)).json();
+  assert.equal(redirect.ok, true);
+  assert.equal(redirect.known, true, 'the registered redirects are readable');
+  assert.equal(redirect.matches, false, 'this stub registers none');
+  assert.match(redirect.wanted, /\/callback$/);
+  console.log('  ok  an unregistered redirect is reported as missing');
+
+  // The token never appears in the console or the page.
   assert.ok(!output.includes(VALID), 'the token never reaches the console');
   const page = await (await fetch(base)).text();
   assert.ok(!page.includes(VALID), 'the token is not echoed to the page');
@@ -355,4 +372,4 @@ try {
   }
 }
 
-console.log('\n15 checks passed');
+console.log('\n17 checks passed');

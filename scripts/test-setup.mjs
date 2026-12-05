@@ -7,6 +7,8 @@
 import assert from 'node:assert/strict';
 import {
   tokenProblem,
+  secretProblem,
+  verifyClientSecret,
   maskToken,
   intentState,
   upsertEnv,
@@ -188,5 +190,64 @@ await fetchApplication({
 });
 assert.equal(seenAuth, `Bot ${fake}`);
 ok('the token is sent as a header, not a query string');
+
+// ------------------------------------------------------------ client secret
+assert.match(secretProblem(''), /Nothing was pasted/);
+assert.match(secretProblem('has space here'), /space/);
+assert.match(secretProblem(fake), /bot token/, 'a dotted token is not a secret');
+assert.match(secretProblem('short'), /too short/);
+assert.equal(secretProblem('s'.repeat(32)), null, 'an opaque long value is accepted');
+ok('the secret shape catches the token-vs-secret swap');
+
+// The only honest test of a secret is making Discord use it. Each answer means
+// something different about who is at fault, so the classification is the point.
+const tokenOk = async () => ({
+  ok: true,
+  status: 200,
+  json: async () => ({ access_token: 'x', token_type: 'Bearer' }),
+});
+const tokenBad = async () => ({
+  ok: false,
+  status: 401,
+  json: async () => ({ error: 'invalid_client' }),
+});
+
+assert.equal(
+  (await verifyClientSecret({ clientId: '1', clientSecret: 'x'.repeat(32), fetchImpl: tokenOk })).ok,
+  true,
+);
+const badSecret = await verifyClientSecret({
+  clientId: '1',
+  clientSecret: 'x'.repeat(32),
+  fetchImpl: tokenBad,
+});
+assert.equal(badSecret.reason, 'secret', 'invalid_client is a wrong pair');
+assert.match(badSecret.detail, /application 1/, 'and names the application the secret must belong to');
+ok('a wrong client secret is reported as a wrong pair');
+
+const secretOffline = await verifyClientSecret({
+  clientId: '1',
+  clientSecret: 'x'.repeat(32),
+  fetchImpl: async () => {
+    throw new Error('getaddrinfo ENOTFOUND');
+  },
+});
+assert.equal(secretOffline.reason, 'network');
+assert.match(secretOffline.detail, /was not checked/i);
+ok('a network failure does not blame the secret');
+
+// The secret travels in the form body, never in the URL.
+let seenBody = null;
+await verifyClientSecret({
+  clientId: '123456789012345678',
+  clientSecret: 'x'.repeat(32),
+  fetchImpl: async (_url, init) => {
+    seenBody = new URLSearchParams(init.body);
+    return { ok: true, status: 200, json: async () => ({ access_token: 'x' }) };
+  },
+});
+assert.equal(seenBody.get('client_secret'), 'x'.repeat(32));
+assert.equal(seenBody.get('grant_type'), 'client_credentials');
+ok('the secret is sent as an urlencoded form body, not a query string');
 
 console.log(`\n${checks} checks passed`);
