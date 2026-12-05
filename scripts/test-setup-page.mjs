@@ -144,6 +144,14 @@ try {
   assert.equal((again.match(/^DISCORD_TOKEN=/gm) ?? []).length, 1, 'the key is not duplicated');
   console.log('  ok  running setup twice is stable');
 
+  // "Check again" must re-read the saved token and refresh the intents without a
+  // second paste. This is the path taken after toggling intents in the portal.
+  const recheck = await fetch(`${base}/recheck`, { method: 'POST' });
+  const recheckBody = await recheck.json();
+  assert.equal(recheck.status, 200, 'recheck answers');
+  assert.deepEqual(recheckBody.intents, { members: true, messageContent: true }, 'and reports the live flags');
+  console.log('  ok  recheck reads the saved token and reports the current intents');
+
   // The start button must launch the real entry point. "Dashboard listening" is
   // printed by src/index.js, so seeing it proves the spawn is wired to the bot and
   // not to a placeholder. A real login is not attempted here; no token is valid.
@@ -168,4 +176,129 @@ try {
   rmSync(dir, { recursive: true, force: true });
 }
 
-console.log('\n8 checks passed');
+// ---------------------------------------------------------------- resume state
+// A fresh script pointed at an .env that already has a token must start verified,
+// not ask for the token again. This is the reload path, and it used to look broken
+// because state lived only in the running process.
+{
+  const resumeDir = mkdtempSync(path.join(tmpdir(), 'prism-setup-resume-'));
+  const resumeEnv = path.join(resumeDir, '.env');
+  writeFileSync(resumeEnv, `DISCORD_TOKEN=${VALID}\nCLIENT_ID=123456789012345678\n`);
+
+  const resumePreload = path.join(resumeDir, 'stub.mjs');
+  writeFileSync(
+    resumePreload,
+    `globalThis.fetch = async (url) => {
+      if (String(url).endsWith('/applications/@me')) {
+        return new Response(JSON.stringify({
+          id: '123456789012345678', name: 'PRISM Test', flags: (1 << 15) | (1 << 19),
+          owner: { id: '1052909930073567232' },
+        }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      throw new Error('unexpected request ' + url);
+    };
+`,
+  );
+
+  const resumePort = String(40_000 + Math.floor(Math.random() * 2000));
+  const resumeChild = spawn(
+    process.execPath,
+    ['--import', pathToFileURL(resumePreload).href, 'scripts/setup.mjs'],
+    {
+      cwd: path.resolve('.'),
+      env: { ...process.env, SETUP_PORT: resumePort, PRISM_ENV_FILE: resumeEnv },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    },
+  );
+
+  let resumeOutput = '';
+  resumeChild.stdout.on('data', (c) => (resumeOutput += c.toString()));
+  resumeChild.stderr.on('data', (c) => (resumeOutput += c.toString()));
+
+  try {
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`setup never listened:\n${resumeOutput}`)), 30_000);
+      const check = () => {
+        if (/Open http:\/\/127\.0\.0\.1/.test(resumeOutput)) {
+          clearTimeout(timer);
+          resolve();
+        }
+      };
+      resumeChild.stdout.on('data', check);
+      resumeChild.stderr.on('data', check);
+    });
+
+    const page = await (await fetch(`http://127.0.0.1:${resumePort}`)).text();
+    assert.match(page, /Verified: PRISM Test/, 'the saved token is checked on load');
+    assert.ok(!page.includes('id="done" class="card hidden"'), 'the verified card is shown');
+    assert.ok(!page.includes(VALID), 'the token is not put back into the page');
+    assert.match(resumeOutput, /Found a saved token for "PRISM Test"/, 'and the console says what it found');
+    console.log('  ok  a saved token starts verified, without being shown again');
+  } finally {
+    resumeChild.kill();
+    await new Promise((r) => setTimeout(r, 300));
+    rmSync(resumeDir, { recursive: true, force: true });
+  }
+}
+
+// ------------------------------------------------------------ --check on a team app
+// The failure this catches was real: setup wrote a team's id as OWNER_DISCORD_ID,
+// which is a synthetic user. Nothing errored — activation simply never worked.
+{
+  const checkDir = mkdtempSync(path.join(tmpdir(), 'prism-setup-check-'));
+  const checkEnv = path.join(checkDir, '.env');
+  writeFileSync(
+    checkEnv,
+    `DISCORD_TOKEN=${VALID}\nCLIENT_ID=123456789012345678\nOWNER_DISCORD_ID=1577748345764581569\n`,
+  );
+
+  const checkPreload = path.join(checkDir, 'stub.mjs');
+  writeFileSync(
+    checkPreload,
+    `globalThis.fetch = async (url) => {
+      if (String(url).endsWith('/applications/@me')) {
+        return new Response(JSON.stringify({
+          id: '123456789012345678', name: 'PRISM Test',
+          owner: { id: '1577748345764581569' },
+          team: { id: '1577748345764581569', owner_user_id: '1052909930073567232' },
+        }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      throw new Error('unexpected request ' + url);
+    };
+`,
+  );
+
+  const run = (args) =>
+    new Promise((resolve, reject) => {
+      const proc = spawn(
+        process.execPath,
+        ['--import', pathToFileURL(checkPreload).href, 'scripts/setup.mjs', ...args],
+        { cwd: path.resolve('.'), env: { ...process.env, PRISM_ENV_FILE: checkEnv }, stdio: ['ignore', 'pipe', 'pipe'] },
+      );
+      let out = '';
+      proc.stdout.on('data', (c) => (out += c.toString()));
+      proc.stderr.on('data', (c) => (out += c.toString()));
+      proc.on('exit', () => resolve(out));
+      proc.on('error', reject);
+    });
+
+  try {
+    const wrong = await run(['--check']);
+    assert.match(wrong, /OWNER_DISCORD_ID 1577748345764581569/, 'it prints the owner');
+    assert.match(wrong, /TEAM id, which is not a person/, 'and names the mistake');
+    assert.match(wrong, /1052909930073567232/, 'and gives the correct id');
+    console.log('  ok  --check names a team id written as the owner');
+
+    writeFileSync(
+      checkEnv,
+      `DISCORD_TOKEN=${VALID}\nCLIENT_ID=123456789012345678\nOWNER_DISCORD_ID=1052909930073567232\n`,
+    );
+    const right = await run(['--check']);
+    assert.ok(!/TEAM id/.test(right), 'a correct owner id is not warned about');
+    console.log('  ok  --check is quiet when the owner is right');
+  } finally {
+    rmSync(checkDir, { recursive: true, force: true });
+  }
+}
+
+console.log('\n12 checks passed');

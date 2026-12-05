@@ -11,6 +11,8 @@ import {
   intentState,
   upsertEnv,
   setupEnvValues,
+  ownerFromApplication,
+  isTeamId,
   fetchApplication,
 } from '../src/services/setup.js';
 import { buildInvite, BOT_PERMISSIONS, INVITE_SCOPE } from '../src/permissions.js';
@@ -85,10 +87,30 @@ assert.equal(values.OWNER_DISCORD_ID, '1052909930073567232', 'a personal app own
 assert.equal(values.DISCORD_CLIENT_SECRET, undefined, 'no secret is invented');
 ok('CLIENT_ID is taken from the token, not typed');
 
-// A team-owned app reports a team, which is not a user id.
-const teamApp = { id: '123456789012345678', owner: { id: undefined }, team: { id: 't' } };
-assert.equal(setupEnvValues({ app: teamApp }).OWNER_DISCORD_ID, undefined, 'a team is not an owner id');
-ok('a team app does not write an unusable owner id');
+// A team-owned app reports the team as a synthetic user. The team id is not a
+// person, so writing it would lock the real owner out of /admin entirely.
+const TEAM_ID = '1577748345764581569';
+const HUMAN_ID = '1052909930073567232';
+const teamApp = {
+  id: '123456789012345678',
+  owner: { id: TEAM_ID, username: `team${TEAM_ID}` },
+  team: { id: TEAM_ID, name: 'PRISM', owner_user_id: HUMAN_ID },
+};
+assert.equal(ownerFromApplication(teamApp), HUMAN_ID, 'the human team owner is used');
+assert.equal(
+  setupEnvValues({ app: teamApp }).OWNER_DISCORD_ID,
+  HUMAN_ID,
+  'setup writes the person, not the team',
+);
+assert.notEqual(setupEnvValues({ app: teamApp }).OWNER_DISCORD_ID, TEAM_ID, 'the team id is never written');
+assert.equal(isTeamId(teamApp, TEAM_ID), true, 'the team id is recognised');
+assert.equal(isTeamId(teamApp, HUMAN_ID), false, 'a person is not the team');
+ok('a team app writes the human owner, never the team id');
+
+// An app with no usable owner writes nothing rather than something wrong.
+assert.equal(ownerFromApplication({ id: '123456789012345678' }), null);
+assert.equal(setupEnvValues({ app: { id: '123456789012345678' } }).OWNER_DISCORD_ID, undefined);
+ok('an app with no owner id writes none');
 
 // An explicit owner always wins over what Discord reports.
 assert.equal(

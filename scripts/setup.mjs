@@ -38,6 +38,7 @@ import {
   tokenProblem,
   upsertEnv,
   setupEnvValues,
+  ownerFromApplication,
 } from '../src/services/setup.js';
 import { buildInvite } from '../src/permissions.js';
 
@@ -73,15 +74,38 @@ if (process.argv.includes('--check')) {
   const text = readEnv();
   const token = envValue(text, 'DISCORD_TOKEN');
   const clientId = envValue(text, 'CLIENT_ID');
+  const owner = envValue(text, 'OWNER_DISCORD_ID');
   console.log('');
   console.log(`.env ${existsSync(ENV_PATH) ? 'found' : 'missing'} at ${ENV_PATH}`);
   console.log(`DISCORD_TOKEN   ${token ? maskToken(token) : '(empty)'}`);
   console.log(`CLIENT_ID       ${clientId || '(empty)'}`);
+  console.log(`OWNER_DISCORD_ID ${owner || '(empty, nobody can activate a server)'}`);
   console.log(`DISCORD_CLIENT_SECRET ${envValue(text, 'DISCORD_CLIENT_SECRET') ? 'set' : '(empty, sign-in needs it)'}`);
   console.log('');
   if (!token) {
     console.log('Run `node scripts/setup.mjs` and paste a token to bring the bot online.');
     console.log('');
+  } else if (owner) {
+    // The owner id is the one value that can be syntactically fine and still wrong:
+    // a team-owned app lists its team as a synthetic user, and writing that id
+    // leaves the real owner locked out of /admin with no error anywhere. Ask Discord
+    // which app this token is, and name the mistake if the file has the team id.
+    const read = await fetchApplication({ token });
+    if (read.ok) {
+      const teamId = read.app?.team?.id ? String(read.app.team.id) : null;
+      const human = ownerFromApplication(read.app);
+      if (teamId && owner === teamId) {
+        console.log(
+          `PROBLEM: OWNER_DISCORD_ID is the application's TEAM id, which is not a person.\n` +
+            `         It should be ${human || '(the human team owner)'}. Until it is fixed, nobody can\n` +
+            '         activate a server through /admin. Re-run `node scripts/setup.mjs`.',
+        );
+        console.log('');
+      } else if (human && owner !== human) {
+        console.log(`note: Discord says this app's owner is ${human}, but .env says ${owner}.`);
+        console.log('');
+      }
+    }
   }
   process.exitCode = token && clientId ? 0 : 1;
 } else {
@@ -92,6 +116,27 @@ if (process.argv.includes('--check')) {
 
 async function runPage() {
   let state = { app: null, intents: null, invite: null, started: false, child: null };
+
+  // A page reload must not lose the fact that a token is already saved, or it
+  // would ask for it again and look like nothing worked. The identity is re-checked
+  // rather than stored in this process, so a restart of the setup script also shows
+  // the real state.
+  const savedToken = envValue(readEnv(), 'DISCORD_TOKEN');
+  if (savedToken && !tokenProblem(savedToken)) {
+    const result = await fetchApplication({ token: savedToken });
+    if (result.ok) {
+      const intents = intentState(result.app.flags);
+      state = {
+        ...state,
+        app: { id: result.app.id, name: result.app.name, guildCount: result.app.approximate_guild_count ?? null },
+        intents,
+        invite: buildInvite({ clientId: result.app.id }),
+      };
+      log(`Found a saved token for "${result.app.name}".`);
+    } else {
+      log(`A token is saved but could not be checked (${result.reason}).`);
+    }
+  }
 
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, `http://127.0.0.1:${PORT}`);
@@ -146,6 +191,34 @@ async function runPage() {
       log(`Wrote ${path.basename(ENV_PATH)} with the token, CLIENT_ID and owner.`);
       log(`Intents: members ${intents.members ? 'on' : 'OFF'}, message content ${intents.messageContent ? 'on' : 'OFF'}.`);
 
+      return sendJson(res, 200, {
+        ok: true,
+        app: state.app,
+        intents,
+        invite: state.invite,
+        redirect: `${url.protocol}//${req.headers.host}/callback`,
+      });
+    }
+
+    if (req.method === 'POST' && url.pathname === '/recheck') {
+      // Re-read the token already in `.env` and ask Discord again. The intents are
+      // toggled in the Developer Portal, not by this page, so without this the only
+      // way to refresh them would be to paste the token a second time — which
+      // teaches people to paste tokens more often, the opposite of the goal.
+      const token = envValue(readEnv(), 'DISCORD_TOKEN');
+      if (!token) return sendJson(res, 400, { ok: false, error: 'No token is saved yet. Paste one above.' });
+
+      const result = await fetchApplication({ token });
+      if (!result.ok) return sendJson(res, 400, { ok: false, error: result.detail });
+
+      const intents = intentState(result.app.flags);
+      state = {
+        ...state,
+        app: { id: result.app.id, name: result.app.name, guildCount: result.app.approximate_guild_count ?? null },
+        intents,
+        invite: buildInvite({ clientId: result.app.id }),
+      };
+      log(`Re-checked "${result.app.name}": members ${intents.members ? 'on' : 'off'}, message content ${intents.messageContent ? 'on' : 'off'}.`);
       return sendJson(res, 200, {
         ok: true,
         app: state.app,
@@ -290,10 +363,33 @@ const SCRIPT = `
     }
     html += '</ul>';
     if (!intents.members || !intents.messageContent) {
-      html += '<p class="hint">Turn it on: Developer Portal &rarr; Bot &rarr; Privileged Gateway Intents, then restart the bot.</p>';
+      html += '<p class="hint">Turn it on: Developer Portal &rarr; Bot &rarr; Privileged Gateway Intents, then press <strong>Check again</strong>.</p>';
     }
     box.innerHTML = html;
   }
+
+  function applyVerified(app, intents, invite){
+    $('step1').classList.add('hidden');
+    $('done').classList.remove('hidden');
+    $('step3').classList.remove('hidden');
+    $('step4').classList.remove('hidden');
+    $('done').querySelector('h2').textContent = '2. Verified: ' + app.name;
+    renderIntents(intents);
+    if (invite) $('invite').href = invite;
+  }
+
+  $('recheck').addEventListener('click', function(){
+    clearError();
+    $('recheck').disabled = true;
+    fetch('/recheck', { method: 'POST' })
+      .then(function(res){ return res.json(); })
+      .then(function(body){
+        $('recheck').disabled = false;
+        if (!body.ok) { showError(body.error || 'Could not re-check.'); return; }
+        applyVerified(body.app, body.intents, body.invite);
+      })
+      .catch(function(e){ $('recheck').disabled = false; showError(String(e)); });
+  });
 
   $('save').addEventListener('click', function(){
     clearError();
@@ -310,14 +406,9 @@ const SCRIPT = `
         $('save').disabled = false;
         $('saving').classList.add('hidden');
         if (!r.ok || !r.body.ok) { showError(r.body.error || 'That did not work.'); return; }
+        // The token is saved; clear it from the page so it is not left in a field.
         $('token').value = '';
-        $('step1').classList.add('hidden');
-        $('done').classList.remove('hidden');
-        $('step3').classList.remove('hidden');
-        $('step4').classList.remove('hidden');
-        $('done').querySelector('h2').textContent = '2. Verified: ' + r.body.app.name;
-        renderIntents(r.body.intents);
-        if (r.body.invite) $('invite').href = r.body.invite;
+        applyVerified(r.body.app, r.body.intents, r.body.invite);
       })
       .catch(function(e){ $('save').disabled = false; $('saving').classList.add('hidden'); showError(String(e)); });
   });
@@ -412,6 +503,10 @@ function PAGE(state) {
   <div id="done" class="card ${state.app ? '' : 'hidden'}">
     <h2>2. ${appName ? `Verified: ${appName}` : 'Verified'}</h2>
     <div id="intents"></div>
+    <div class="row" style="margin-top:10px">
+      <button id="recheck" class="btn secondary">Check again</button>
+      <span class="muted" style="font-size:13px">After changing intents in the Developer Portal.</span>
+    </div>
     <p class="hint" style="margin-top:14px">
       <code>.env</code> now has the token, the matching <code>CLIENT_ID</code>, and you as the owner.
     </p>

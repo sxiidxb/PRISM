@@ -30,6 +30,7 @@ import { keepaliveTarget, loginWithRetry, startKeepalive } from './services/keep
 import { runJoinFlow, describeJoin, shouldAnnounce, neverActivated } from './services/joinFlow.js';
 import { handleTicketChannelDelete } from './services/ticketBuffer.js';
 import { licenseState } from './licensing.js';
+import { acquireLock, describeConflict, lockPathFor } from './services/singleInstance.js';
 import { EmbedBuilder } from 'discord.js';
 
 /**
@@ -66,6 +67,20 @@ try {
   process.exit(1);
 }
 client.raid = new RaidTracker();
+
+/**
+ * One instance per data directory.
+ *
+ * Taken before the dashboard starts, so a second copy says so on the console and
+ * still serves its pages, but never opens a gateway connection. Two connections
+ * would both receive every event: the same message actioned twice, one first
+ * offence recorded twice, and the escalation ladder skipping a step.
+ */
+const instanceLock = acquireLock(lockPathFor(env.dataFile));
+if (!instanceLock.ok) {
+  console.error(describeConflict(instanceLock));
+}
+client.instanceLock = instanceLock;
 
 // The dashboard starts before the gateway login is attempted. It only needs the
 // store and the client object, not a live connection: `client.guilds` is simply
@@ -369,6 +384,16 @@ client.on(Events.Warn, (message) => warn(message));
 process.on('unhandledRejection', (reason) => error('Unhandled rejection', reason));
 process.on('uncaughtException', (err) => error('Uncaught exception', err));
 
+// A crash skips `shutdown`, so the lock is released here too. Without this the
+// next start would wait for the heartbeat to go stale before it could connect.
+process.on('exit', () => {
+  try {
+    client.instanceLock?.release?.();
+  } catch {
+    // Nothing useful can be done while exiting.
+  }
+});
+
 let shuttingDown = false;
 async function shutdown(signal) {
   if (shuttingDown) return;
@@ -377,6 +402,7 @@ async function shutdown(signal) {
   client.stopKeepalive?.();
   client.raid?.stop();
   client.dashboard?.close?.();
+  client.instanceLock?.release?.();
   for (const stop of client.jobs ?? []) {
     try {
       stop?.();
@@ -415,6 +441,13 @@ const fatalLogin = (message) =>
  * dashboard down with the connection, leaving nothing to click.
  */
 async function connect() {
+  // A second instance keeps its dashboard up but does not log in. Connecting twice
+  // is the one thing that would make moderation act twice on a single message.
+  if (client.instanceLock && !client.instanceLock.ok) {
+    warn('Not connecting to Discord: another PRISM is already running in this folder.');
+    return;
+  }
+
   if (!env.token) {
     warn('PRISM is not connected to Discord. Add DISCORD_TOKEN to .env and restart to bring it online.');
     return;

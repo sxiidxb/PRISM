@@ -178,9 +178,11 @@ export function upsertEnv(text, updates) {
  * point: it is guaranteed to match the token. `DISCORD_CLIENT_SECRET` is optional
  * and only affects dashboard sign-in; the bot runs without it.
  *
- * `OWNER_DISCORD_ID` is only written when the application has a single human owner.
- * A team-owned app reports the team here, and writing a team id would leave the bot
- * with an owner that can never activate anything.
+ * The owner id is the part that is easy to get wrong. A team-owned application
+ * reports the **team** in `owner`, as a synthetic user named `team<id>`. Writing
+ * that as `OWNER_DISCORD_ID` grants owner control to nobody: it is not a person,
+ * so nobody can sign in as it, and the real owner is locked out of `/admin`. For a
+ * team app the human is `team.owner_user_id`.
  */
 export function setupEnvValues({ app, clientSecret, ownerId } = {}) {
   const values = {
@@ -188,14 +190,39 @@ export function setupEnvValues({ app, clientSecret, ownerId } = {}) {
     CLIENT_ID: app?.id,
   };
 
-  // A personal app lists its owner as a user; a team app lists a team, with no id
-  // that could be a Discord user. Only the first is useful here.
-  const appOwner = app?.owner?.id;
-  const resolvedOwner = ownerId || (/^\d{17,20}$/.test(String(appOwner ?? '')) ? String(appOwner) : undefined);
+  const resolvedOwner = ownerId || ownerFromApplication(app);
   if (resolvedOwner) values.OWNER_DISCORD_ID = resolvedOwner;
 
   if (clientSecret) values.DISCORD_CLIENT_SECRET = clientSecret;
   return values;
+}
+
+/**
+ * The Discord user who should own this bot, read from the application object.
+ *
+ * Order matters. A team app lists the team id in `owner` and the human in
+ * `team.owner_user_id`; a personal app has no team and lists the human in `owner`.
+ * A value equal to the team id is never returned, because that is the bug this
+ * function exists to prevent.
+ *
+ * @returns {string|null}
+ */
+export function ownerFromApplication(app) {
+  const teamId = app?.team?.id ? String(app.team.id) : null;
+  const teamOwner = app?.team?.owner_user_id ? String(app.team.owner_user_id) : null;
+  const personalOwner = app?.owner?.id ? String(app.owner.id) : null;
+
+  for (const candidate of [teamOwner, personalOwner]) {
+    if (!/^\d{17,20}$/.test(String(candidate ?? ''))) continue;
+    if (teamId && candidate === teamId) continue;
+    return candidate;
+  }
+  return null;
+}
+
+/** True when an id is the application's team rather than a person. */
+export function isTeamId(app, id) {
+  return Boolean(app?.team?.id && String(app.team.id) === String(id));
 }
 
 /** True when a value looks like a redirect-capable host rather than a local one. */
