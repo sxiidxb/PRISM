@@ -36,6 +36,8 @@ import {
   intentState,
   maskToken,
   tokenProblem,
+  secretProblem,
+  verifyClientSecret,
   upsertEnv,
   setupEnvValues,
   ownerFromApplication,
@@ -115,7 +117,16 @@ if (process.argv.includes('--check')) {
 // --------------------------------------------------------------------- page
 
 async function runPage() {
-  let state = { app: null, intents: null, invite: null, started: false, child: null };
+  let state = {
+    app: null,
+    intents: null,
+    invite: null,
+    started: false,
+    child: null,
+    // Whether a secret is already on disk decides whether step 4 shows as done.
+    // Without this a saved secret looks unsaved after a restart.
+    secretSaved: Boolean(envValue(readEnv(), 'DISCORD_CLIENT_SECRET')),
+  };
 
   // A page reload must not lose the fact that a token is already saved, or it
   // would ask for it again and look like nothing worked. The identity is re-checked
@@ -142,7 +153,7 @@ async function runPage() {
     const url = new URL(req.url, `http://127.0.0.1:${PORT}`);
 
     if (req.method === 'GET' && url.pathname === '/') {
-      return sendPage(res, state);
+      return sendPage(res, { ...state, host: req.headers.host });
     }
 
     if (req.method === 'GET' && url.pathname === '/healthz') {
@@ -156,21 +167,48 @@ async function runPage() {
       const clientSecret = String(body.clientSecret ?? '').trim();
       const ownerId = String(body.ownerId ?? '').trim();
 
+      // A token is not always the thing being fixed. Once the bot is online, the
+      // remaining problem is dashboard sign-in, which needs only the secret. So the
+      // token step is skipped when one is already saved and none was pasted.
+      const savedToken = token || envValue(readEnv(), 'DISCORD_TOKEN');
+      if (!savedToken) {
+        return sendJson(res, 400, { ok: false, error: 'Paste your bot token first.' });
+      }
+
       // Shape first. Sending an obviously wrong value to Discord wastes a round
       // trip and produces a vaguer message than the local check gives.
-      const problem = tokenProblem(token);
-      if (problem) return sendJson(res, 400, { ok: false, error: problem });
+      if (token) {
+        const problem = tokenProblem(token);
+        if (problem) return sendJson(res, 400, { ok: false, error: problem });
+      }
 
-      const result = await fetchApplication({ token });
+      const result = await fetchApplication({ token: savedToken });
       if (!result.ok) {
         log(`Token rejected (${result.reason}).`);
         return sendJson(res, 400, { ok: false, error: result.detail });
       }
 
-      const values = setupEnvValues({ app: result.app, clientSecret, ownerId });
+      // A secret is checked with Discord before it is written. Writing an unchecked
+      // secret produces the worst state: the dashboard looks configured and every
+      // sign-in fails with "invalid_client" and no explanation.
+      let secretSaved = false;
+      if (clientSecret) {
+        const shape = secretProblem(clientSecret);
+        if (shape) return sendJson(res, 400, { ok: false, error: shape });
+
+        const check = await verifyClientSecret({ clientId: result.app.id, clientSecret });
+        if (!check.ok) {
+          log(`Client secret rejected (${check.reason}).`);
+          return sendJson(res, 400, { ok: false, error: check.detail });
+        }
+        secretSaved = true;
+      }
+
+      const values = setupEnvValues({ app: result.app, clientSecret: secretSaved ? clientSecret : '', ownerId });
       // The token is written from the pasted value; the placeholder keeps the
-      // builder honest about which key it is filling.
-      values.DISCORD_TOKEN = token;
+      // builder honest about which key it is filling. When no token was pasted the
+      // saved one is already in the file and is left exactly as it is.
+      if (token) values.DISCORD_TOKEN = token;
 
       const next = upsertEnv(readEnv(), values);
       writeFileSync(ENV_PATH, next, { mode: 0o600 });
@@ -185,10 +223,15 @@ async function runPage() {
         },
         intents,
         invite: buildInvite({ clientId: result.app.id }),
+        secretSaved: secretSaved || Boolean(envValue(readEnv(), 'DISCORD_CLIENT_SECRET')),
       };
 
       log(`Verified "${result.app.name}" (${result.app.id}).`);
-      log(`Wrote ${path.basename(ENV_PATH)} with the token, CLIENT_ID and owner.`);
+      log(
+        `Wrote ${path.basename(ENV_PATH)} with the token, CLIENT_ID and owner` +
+          `${secretSaved ? ', and the client secret' : ''}.`,
+      );
+      if (secretSaved) log('Dashboard sign-in is now configured.');
       log(`Intents: members ${intents.members ? 'on' : 'OFF'}, message content ${intents.messageContent ? 'on' : 'OFF'}.`);
 
       return sendJson(res, 200, {
@@ -196,6 +239,7 @@ async function runPage() {
         app: state.app,
         intents,
         invite: state.invite,
+        secretSaved: state.secretSaved,
         redirect: `${url.protocol}//${req.headers.host}/callback`,
       });
     }
@@ -422,6 +466,28 @@ const SCRIPT = `
     $('out').textContent = 'Starting... watch the terminal window for live output.\\n';
   });
 
+  $('savesecret').addEventListener('click', function(){
+    clearError();
+    var secret = $('secret').value.trim();
+    if (!secret) { showError('Paste the client secret first.'); return; }
+    $('savesecret').disabled = true;
+    $('savingsecret').classList.remove('hidden');
+    fetch('/save', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ clientSecret: secret })
+    }).then(function(res){ return res.json().then(function(body){ return { ok: res.ok, body: body }; }); })
+      .then(function(r){
+        $('savesecret').disabled = false;
+        $('savingsecret').classList.add('hidden');
+        if (!r.ok || !r.body.ok) { showError(r.body.error || 'That did not work.'); return; }
+        // Clear the field: the value now lives in .env and nowhere else.
+        $('secret').value = '';
+        if (r.body.secretSaved) $('secretdone').classList.remove('hidden');
+      })
+      .catch(function(e){ $('savesecret').disabled = false; $('savingsecret').classList.add('hidden'); showError(String(e)); });
+  });
+
   $('stop').addEventListener('click', function(){
     fetch('/stop', { method: 'POST' }).then(function(){
       $('stop').classList.add('hidden');
@@ -431,10 +497,16 @@ const SCRIPT = `
 
   renderIntents(__INTENTS__);
   if (__INVITE__) $('invite').href = __INVITE__;
+  var showToken = $('showtoken');
+  if (showToken) showToken.addEventListener('click', function(){ $('step1').classList.remove('hidden'); $('token').focus(); });
 })();
 `;
 function PAGE(state) {
   const appName = state.app ? state.app.name.replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' })[c]) : '';
+  // The address the browser actually used. The OAuth redirect has to be copied from
+  // here rather than guessed, because `localhost` and `127.0.0.1` are different
+  // origins to Discord and a mismatch is the most common sign-in failure.
+  const redirectHere = `http://${state.host || `127.0.0.1:${PORT}`}/callback`;
   const script = SCRIPT.replaceAll('__INTENTS__', JSON.stringify(state.intents)).replaceAll(
     '__INVITE__',
     state.app && state.invite ? JSON.stringify(state.invite) : 'null',
@@ -482,7 +554,7 @@ function PAGE(state) {
 
   <div id="err" class="banner err"></div>
 
-  <div id="step1" class="card">
+  <div id="step1" class="card ${state.app ? 'hidden' : ''}">
     <h2>1. Paste your bot token</h2>
     <p class="hint">
       In the Discord Developer Portal: your app &rarr; <strong>Bot</strong> &rarr; <strong>Reset Token</strong> &rarr; Copy.
@@ -522,20 +594,38 @@ function PAGE(state) {
   </div>
 
   <div id="step4" class="card ${state.app ? '' : 'hidden'}">
-    <h2>4. Add it to your server</h2>
+    <h2>4. Dashboard sign-in <span class="muted" style="font-weight:400">(optional)</span></h2>
+    <p class="hint">
+      The bot is online without this; only the web dashboard cannot be signed into. Find it in the Developer
+      Portal under your app &rarr; <strong>OAuth2</strong> &rarr; <strong>Client Secret</strong>.
+      It is checked with Discord before it is saved.
+    </p>
+    <label><span>Client secret</span>
+      <input id="secret" type="password" placeholder="paste the client secret" autocomplete="off" spellcheck="false">
+    </label>
+    <div class="row">
+      <button id="savesecret" class="btn secondary">Check and save</button>
+      <span id="savingsecret" class="muted hidden">Talking to Discord…</span>
+      <span id="secretdone" class="${state.secretSaved ? '' : 'hidden'}" style="color:#2fe06b;font-size:13px">Saved. Sign-in is configured.</span>
+    </div>
+    <p class="hint" style="margin-top:12px">
+      The dashboard's OAuth redirect must be exactly
+      <code>${redirectHere}</code> &mdash; copied character for character into the same OAuth2 page.
+    </p>
+    ${state.app ? `<p class="hint"><button id="showtoken" class="btn secondary" style="padding:6px 14px;font-size:13px">Change the token instead</button></p>` : ''}
+  </div>
+
+  <div id="step5" class="card ${state.app ? '' : 'hidden'}">
+    <h2>5. Add it to your server</h2>
     <p class="hint">
       Adding it to your own server activates it automatically. Other servers stay off until you approve them
       in the dashboard's owner panel.
     </p>
     <p><a id="invite" href="#" target="_blank" rel="noopener noreferrer">Add PRISM to a server</a></p>
-    <p class="hint">
-      Dashboard sign-in also needs <code>DISCORD_CLIENT_SECRET</code>. The bot works without it; only the
-      web sign-in does not. You can add it later by re-running this script with that field filled.
-    </p>
   </div>
 
   <div id="logwrap" class="card hidden">
-    <h2>Output</h2>
+    <h2>Bot output</h2>
     <pre id="out" style="margin:0;white-space:pre-wrap;font:12px/1.5 ui-monospace,Menlo,monospace;color:#cfcdf2;max-height:320px;overflow:auto"></pre>
   </div>
 </main>

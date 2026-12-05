@@ -112,6 +112,14 @@ assert.equal(ownerFromApplication({ id: '123456789012345678' }), null);
 assert.equal(setupEnvValues({ app: { id: '123456789012345678' } }).OWNER_DISCORD_ID, undefined);
 ok('an app with no owner id writes none');
 
+// setupEnvValues must never invent a token. Changing the client secret used to
+// write the literal placeholder `__TOKEN__` over a working token, which would take
+// the bot offline at the next restart and look like the token had been reset.
+const secretOnly = setupEnvValues({ app, clientSecret: 'abc' });
+assert.equal(secretOnly.DISCORD_TOKEN, undefined, 'no token value is invented');
+assert.equal(secretOnly.DISCORD_CLIENT_SECRET, 'abc');
+ok('setup never writes a placeholder token');
+
 // An explicit owner always wins over what Discord reports.
 assert.equal(
   setupEnvValues({ app, ownerId: '111111111111111111' }).OWNER_DISCORD_ID,

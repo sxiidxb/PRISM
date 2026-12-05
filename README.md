@@ -104,8 +104,13 @@ writes `.env` with the token, the `CLIENT_ID` that provably matches it, and you 
 owner. It also tells you whether the two privileged intents are on, because without them
 the scanner reads nothing and the failure is silent. Then it starts the bot for you.
 
-Two things that page deliberately does not do: it never sends the token anywhere except
-Discord's own API, and it never prints it. The page is bound to `127.0.0.1`, so it is not
+Once the bot is online, the same page takes the **client secret** — it is checked with
+Discord before being written, and only then does dashboard sign-in work. That secret is
+the thing that makes the dashboard reachable; without it the bot runs perfectly and the
+web sign-in is the only broken part.
+
+Two things that page deliberately does not do: it never sends either value anywhere except
+Discord's own API, and it never prints them. The page is bound to `127.0.0.1`, so it is not
 reachable from your network. If you prefer to do it by hand:
 
 ```sh

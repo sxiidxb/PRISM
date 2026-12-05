@@ -22,6 +22,8 @@ const envPath = path.join(dir, '.env');
 
 // A token-shaped value. It is not a real token and is never sent anywhere.
 const VALID = `MTIzNDU2Nzg5MDEyMzQ1Njc4.${'G'.repeat(6)}.${'x'.repeat(38)}`;
+// A secret-shaped value: no dots, comfortably longer than the minimum.
+const GOOD_SECRET = `s${'ecret'.repeat(8)}`;
 
 // The stub answers only when the Authorization header carries VALID. Anything else
 // gets the same 401 Discord sends for a reset or mistyped token.
@@ -42,6 +44,22 @@ globalThis.fetch = async (url, init) => {
       owner: { id: '1052909930073567232' },
     }), { status: 200, headers: { 'content-type': 'application/json' } });
   }
+  if (String(url).endsWith('/oauth2/token')) {
+    // The client-credentials check. Only the known-good pair is accepted, so the
+    // "wrong app" path is exercised the same way Discord would report it.
+    const params = new URLSearchParams(typeof init?.body === 'string' ? init.body : '');
+    const good =
+      params.get('client_id') === '123456789012345678' &&
+      params.get('client_secret') === process.env.STUB_VALID_SECRET;
+    if (!good) {
+      return new Response(JSON.stringify({ error: 'invalid_client' }), {
+        status: 401, headers: { 'content-type': 'application/json' },
+      });
+    }
+    return new Response(JSON.stringify({ access_token: 'stub', token_type: 'Bearer', expires_in: 604800 }), {
+      status: 200, headers: { 'content-type': 'application/json' },
+    });
+  }
   return realFetch(url, init);
 };
 `,
@@ -50,7 +68,7 @@ globalThis.fetch = async (url, init) => {
 const port = String(40_000 + Math.floor(Math.random() * 2000));
 const child = spawn(process.execPath, ['--import', pathToFileURL(preload).href, 'scripts/setup.mjs'], {
   cwd: path.resolve('.'),
-  env: { ...process.env, SETUP_PORT: port, STUB_VALID_TOKEN: VALID, PRISM_ENV_FILE: envPath, PRISM_ROOT: dir },
+  env: { ...process.env, SETUP_PORT: port, STUB_VALID_TOKEN: VALID, PRISM_ENV_FILE: envPath, PRISM_ROOT: dir, STUB_VALID_SECRET: GOOD_SECRET },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 
@@ -137,6 +155,42 @@ try {
     'the CSP hash matches the served script',
   );
   console.log('  ok  the page script is allowed by its own CSP');
+
+  // The client secret is the last thing standing between the owner and the
+  // dashboard. It must be verified before it is written: an unchecked secret makes
+  // the dashboard look configured while every sign-in fails with invalid_client.
+  const wrongSecret = await fetch(`${base}/save`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ clientSecret: `wrong${'x'.repeat(30)}` }),
+  });
+  assert.equal(wrongSecret.status, 400, 'a secret Discord rejects is refused');
+  assert.match((await wrongSecret.json()).error, /rejected this client id and secret/i);
+  assert.ok(!readFileSync(envPath, 'utf8').includes('client_secret'), 'nothing is written for a bad secret');
+  console.log('  ok  a rejected client secret is not written');
+
+  const tokenAsSecret = await fetch(`${base}/save`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ clientSecret: VALID }),
+  });
+  assert.equal(tokenAsSecret.status, 400);
+  assert.match((await tokenAsSecret.json()).error, /bot token/i, 'the token-vs-secret swap is named');
+  console.log('  ok  a bot token pasted as the secret is caught locally');
+
+  const goodSecret = await fetch(`${base}/save`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ clientSecret: GOOD_SECRET }),
+  });
+  const goodSecretBody = await goodSecret.json();
+  assert.equal(goodSecret.status, 200, 'a verified secret is accepted');
+  assert.equal(goodSecretBody.secretSaved, true);
+  const withSecret = readFileSync(envPath, 'utf8');
+  assert.ok(withSecret.includes(`DISCORD_CLIENT_SECRET=${GOOD_SECRET}`), 'the secret is written');
+  assert.ok(withSecret.includes(`DISCORD_TOKEN=${VALID}`), 'the token is left alone when only the secret was sent');
+  assert.ok(!output.includes(GOOD_SECRET), 'the secret never reaches the console');
+  console.log('  ok  a verified secret is written without touching the token');
 
   // Re-running is stable: no duplicated keys, no lost values.
   await fetch(`${base}/save`, { method: 'POST', headers, body: JSON.stringify({ token: VALID }) });
@@ -301,4 +355,4 @@ try {
   }
 }
 
-console.log('\n12 checks passed');
+console.log('\n15 checks passed');

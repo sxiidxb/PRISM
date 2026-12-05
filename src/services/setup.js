@@ -72,6 +72,93 @@ export function maskToken(token) {
 }
 
 /**
+ * Why a pasted value cannot be a client secret, or null when it could be.
+ *
+ * The reverse of `tokenProblem`: a bot token has dots, a client secret is a single
+ * opaque run of characters. Catching the swap locally matters because both are
+ * long strings from the same settings page, and pasting one where the other belongs
+ * produces a failure that looks like a broken dashboard rather than a wrong value.
+ */
+export function secretProblem(secret) {
+  const value = String(secret ?? '').trim();
+  if (!value) return 'Nothing was pasted.';
+  if (/\s/.test(value)) return 'The client secret contains a space or a line break. Paste it as a single value.';
+  if (value.includes('.')) {
+    return 'That looks like a bot token, which has dots. The client secret has none.';
+  }
+  if (value.length < 24) {
+    return 'That is too short to be a client secret. It was probably cut off when copying.';
+  }
+  return null;
+}
+
+/**
+ * Prove a client secret belongs to an application.
+ *
+ * The only honest test is to make Discord use it. A client-credentials grant needs
+ * nothing but the id and secret, so it exercises the pair without a browser, a
+ * redirect, or a signed-in person. The error is also informative: `invalid_client`
+ * means the pair is wrong, while a different failure means the pair may be fine and
+ * something else is broken — worth telling apart, because the fixes are opposite.
+ *
+ * @returns {Promise<{ok: true} | {ok: false, reason: 'secret'|'network'|'discord', detail: string}>}
+ */
+export async function verifyClientSecret({
+  clientId,
+  clientSecret,
+  fetchImpl = fetch,
+  timeoutMs = 12_000,
+} = {}) {
+  let response;
+  try {
+    response = await fetchImpl('https://discord.com/api/v10/oauth2/token', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: String(clientId ?? '').trim(),
+        client_secret: String(clientSecret ?? '').trim(),
+        grant_type: 'client_credentials',
+        scope: 'identify',
+      }).toString(),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (err) {
+    return {
+      ok: false,
+      reason: 'network',
+      detail:
+        `Could not reach Discord (${err?.message ?? 'network error'}). ` +
+        'The secret was not checked. Check the internet connection and try again.',
+    };
+  }
+
+  let body = null;
+  try {
+    body = await response.json();
+  } catch {
+    // A body is useful but not required to judge the status.
+  }
+
+  if (response.ok && body?.access_token) return { ok: true };
+
+  if (response.status === 401 || body?.error === 'invalid_client') {
+    return {
+      ok: false,
+      reason: 'secret',
+      detail:
+        `Discord rejected this client id and secret pair. Check that the secret belongs to ` +
+        `application ${String(clientId ?? '').trim() || '(no id)'} — a secret from a different app looks identical.`,
+    };
+  }
+
+  return {
+    ok: false,
+    reason: 'discord',
+    detail: `Discord answered ${response.status}${body?.error ? ` (${body.error})` : ''}. Try again in a moment.`,
+  };
+}
+
+/**
  * Ask Discord what this token belongs to.
  *
  * A 401 is reported as an invalid token rather than as an error, because it is the
@@ -185,8 +272,11 @@ export function upsertEnv(text, updates) {
  * team app the human is `team.owner_user_id`.
  */
 export function setupEnvValues({ app, clientSecret, ownerId } = {}) {
+  // Only keys that are genuinely derived from the application. The token is not
+  // here on purpose: it is the caller's pasted value, and a placeholder standing in
+  // for it would overwrite a working token whenever setup is used to change
+  // something else, like the client secret.
   const values = {
-    DISCORD_TOKEN: app ? '__TOKEN__' : undefined,
     CLIENT_ID: app?.id,
   };
 
