@@ -143,6 +143,16 @@ textarea{min-height:90px;resize:vertical}
 select[multiple]{min-height:104px;max-height:180px}
 input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px;margin-right:8px;vertical-align:-2px}
 .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:0 16px;align-items:start}
+/* An "inline" label keeps its caption and its control on one line, which is how
+   the owner panel asks for an activation length next to the button. */
+label.inline{display:inline-flex;align-items:center;gap:8px;margin:0 10px 0 0;font-size:13px;color:var(--muted)}
+label.inline input[type=number]{width:84px;padding:6px 8px}
+/* Automations: one block per feature. The toggle sits above its settings, and a
+   group that has only settings (one block) spans the row instead of one column. */
+.auto-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px}
+.auto-grid-single{grid-template-columns:1fr}
+.auto-block{min-width:0}
+.auto-settings{border-top:1px solid var(--line);padding-top:12px;margin-top:2px}
 /* A toggle sits at the top of its cell so it lines up with the field beside it. */
 .row .checkline{margin:0 0 14px;align-self:start}
 .checks{display:flex;flex-wrap:wrap;gap:14px 22px;margin:4px 0 14px}
@@ -398,7 +408,7 @@ export function landingPage({ error, configured, offline = null }) {
       ? '<a class="btn" href="/login">Continue with Discord</a>'
       : '<div class="banner bad">Set DISCORD_CLIENT_SECRET to enable sign-in.</div>'
   }
-  <ol class="steps signin-steps">
+  <ol class="signin-steps">
     <li><h3>Sign in</h3><p>Choose the Discord account that manages your server.</p></li>
     <li><h3>Add PRISM</h3><p>Pick the server and approve the permissions. It joins immediately.</p></li>
     <li><h3>Request activation</h3><p>One button. The owner sees it and switches the server on.</p></li>
@@ -441,7 +451,7 @@ export function setupPage({ missing = [], offlineReason = null } = {}) {
          and the token is never printed.</div>`
       : ''
   }
-  <ol class="steps signin-steps">
+  <ol class="signin-steps">
     <li><h3><code>DISCORD_CLIENT_SECRET</code></h3><p>Developer Portal &rarr; your app &rarr; OAuth2 &rarr; Client Secret. Sign-in cannot work without it, and the owner panel is only reachable through sign-in.</p></li>
     <li><h3><code>CLIENT_ID</code></h3><p>Developer Portal &rarr; General Information &rarr; Application ID. The Add PRISM button and the sign-in redirect both need it.</p></li>
     <li><h3>Redirect URL</h3><p>Under OAuth2 &rarr; Redirects, add this exactly, including the path and no trailing slash: <code>${esc(env.dashboardBaseUrl)}/callback</code></p></li>
