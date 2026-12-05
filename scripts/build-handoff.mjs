@@ -227,8 +227,17 @@ mismatch registers commands on the wrong application, where they silently never
 appear), the two privileged intents, whether any commands are registered, and
 whether the dashboard answers. It prints no secrets.
 
-The dashboard starts too, on \`DASHBOARD_HOST:DASHBOARD_PORT\`. It stays off if
-\`DISCORD_CLIENT_SECRET\` is empty, which is fine for a first run.
+The dashboard starts too, on \`DASHBOARD_HOST:DASHBOARD_PORT\`. It starts even
+without \`DISCORD_CLIENT_SECRET\`; sign-in needs that value, so until it is set the
+dashboard shows a setup page naming what is missing.
+
+To reach the dashboard from another machine without hosting it, run
+\`npm run tunnel\`. That uses Cloudflare Tunnel to expose this machine over HTTPS;
+Cloudflare Pages cannot do it, because Pages serves static files and this
+dashboard is served by the running bot. A quick tunnel prints a
+\`*.trycloudflare.com\` address that changes every run, which is fine for a look
+but not for Discord sign-in. A named tunnel is a stable address; see the
+"Publishing the dashboard through Cloudflare" section of \`README.md\`.
 
 Then, in the Discord Developer Portal for your own application:
 

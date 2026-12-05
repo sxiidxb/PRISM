@@ -83,8 +83,20 @@ async function childOwner() {
   const { Store } = await import('../src/store.js');
   const { licenseState } = await import('../src/licensing.js');
   const dir = mkdtempSync(path.join(tmpdir(), 'prism-offline-owner-'));
+  // Run inside the temp dir so the tunnel state file is real but disposable: the
+  // dashboard reads it relative to the working directory, and a test must not leave
+  // `tunnel.json` behind in the repository for a developer's own dashboard to show.
+  process.chdir(dir);
   const port = Number(process.env.DASHBOARD_PORT);
   const store = new Store(path.join(dir, 'data.json')).load();
+
+  // A published address, as `npm run tunnel` would leave behind. It is written
+  // here rather than started, because this test is about what the dashboard shows,
+  // not about cloudflared. The real script is exercised by hand and by
+  // test-cloudflare.mjs; what is easy to break is the banner disappearing.
+  const published = 'https://pen-wise-look.trycloudflare.com';
+  const { writeFileSync } = await import('node:fs');
+  writeFileSync(path.join(dir, 'tunnel.json'), JSON.stringify({ url: published, mode: 'quick', at: Date.now() }));
 
   // OAuth is stubbed the same way scripts/test-dashboard.mjs does it, so the real
   // callback runs and a real session is issued. Only Discord's answers are faked.
@@ -176,10 +188,33 @@ async function childOwner() {
     });
     assert.match(byName.location, /err=/, 'an unresolvable name is reported as an error');
 
+    // The owner must be able to find the published address without guessing. It is
+    // shown with the redirect to register and an honest note that a quick tunnel's
+    // hostname cannot keep sign-in working across a restart.
+    assert.ok(admin.text.includes(published), 'the owner panel shows the published address');
+    assert.ok(admin.text.includes(`${published}/dashboard.html`), 'as a link to the dashboard');
+    assert.ok(admin.text.includes(`${published}/callback`), 'with the redirect to register');
+    assert.match(admin.text, /quick tunnel/i, 'and says why sign-in is not stable');
+    assert.match(picker.text, /Published address/, 'the server picker shows it too');
+    assert.ok(picker.text.includes(published), 'with the same address');
+
     console.log('ok: the owner panel activates a server while the bot is offline');
+
+    // A record older than the TTL must not be shown: the tunnel that wrote it is
+    // gone, so its hostname is a dead link.
+    writeFileSync(path.join(dir, 'tunnel.json'), JSON.stringify({ url: published, at: Date.now() - 11 * 60_000 }));
+    // The dashboard caches a found tunnel for three seconds, so wait it out rather
+    // than testing a cache.
+    await new Promise((resolve) => setTimeout(resolve, 3200));
+    const stale = await get('/admin');
+    assert.ok(!stale.text.includes(published), 'a stale published address is dropped');
+    console.log('ok: a stale tunnel address is not offered');
   } finally {
     server.close();
     globalThis.fetch = realFetch;
+    // Everything, including the tunnel state file, is inside `dir`. Step out of it
+    // first: Windows refuses to remove a directory that is the working directory.
+    process.chdir(path.resolve(path.dirname(self), '..'));
     rmSync(dir, { recursive: true, force: true });
   }
 }

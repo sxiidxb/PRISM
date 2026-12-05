@@ -11,7 +11,7 @@ import * as builderView from './renderBuilder.js';
 import * as licenseView from './renderLicense.js';
 import * as admin from './admin.js';
 import * as siteModule from './site.js';
-import { oauthPlan, readTunnelState } from '../services/cloudflare.js';
+import { oauthPlan, readTunnelState, TUNNEL_STATE_FILE } from '../services/cloudflare.js';
 import {
   activateGuild,
   deactivateGuild,
@@ -960,11 +960,21 @@ export function startDashboard(client) {
    * Read on every page render rather than cached at startup, because the whole
    * point is that a quick tunnel's URL is only known once cloudflared prints it.
    * The staleness rule lives in the helper, so a dead hostname is never shown.
+   *
+   * The read is synchronous by nature (a tiny JSON file), so it is cached for a
+   * moment. Page renders should not each block the event loop on disk I/O, and a
+   * tunnel that starts is still visible within seconds. Cache misses on an empty
+   * result are not cached, so the first tunnel to start shows up immediately.
    */
+  let tunnelCache = { at: 0, value: null };
   function currentTunnel() {
-    const state = readTunnelState({ file: path.resolve('tunnel.json') });
-    if (!state) return null;
-    return { ...state, oauth: oauthPlan(state.url) };
+    const now = Date.now();
+    if (now - tunnelCache.at < 3000) return tunnelCache.value;
+
+    const state = readTunnelState({ file: path.resolve(TUNNEL_STATE_FILE) });
+    const value = state ? { ...state, oauth: oauthPlan(state.url) } : null;
+    tunnelCache = { at: value ? now : 0, value };
+    return value;
   }
 
   app.get('/g/:id', requireSession, requireGuild, requireLicense, (req, res) => {
