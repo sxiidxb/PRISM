@@ -1,0 +1,162 @@
+// Exercise the whole save path without a real token.
+//
+// The script is imported as a module? No: it starts a server on import. So this
+// test drives the running server and stubs nothing — instead it verifies the pure
+// pieces directly, and the HTTP surface with a shape-valid token that Discord will
+// reject (which still proves the request is made and the error is reported).
+import assert from 'node:assert/strict';
+import {
+  tokenProblem,
+  maskToken,
+  intentState,
+  upsertEnv,
+  setupEnvValues,
+  fetchApplication,
+} from '../src/services/setup.js';
+import { buildInvite, BOT_PERMISSIONS, INVITE_SCOPE } from '../src/permissions.js';
+
+let checks = 0;
+const ok = (label) => {
+  checks += 1;
+  console.log(`  ok  ${label}`);
+};
+
+// ------------------------------------------------------------ token shape
+assert.equal(tokenProblem(''), 'Nothing was pasted.');
+assert.match(tokenProblem('abc def'), /space/);
+assert.match(tokenProblem('abcdefghijklmnop'), /client secret|dot-separated/);
+assert.match(tokenProblem('short'), /client secret|dot-separated/);
+// A real token is three parts and long.
+const fake = `MTIzNDU2Nzg5MDEyMzQ1Njc4.${'G'.repeat(6)}.${'x'.repeat(38)}`;
+assert.equal(tokenProblem(fake), null, 'a three-part long value is accepted');
+ok('token shape catches the secret-vs-token mistake');
+
+// ------------------------------------------------------------ masking
+assert.equal(maskToken(''), '(empty)');
+assert.ok(!maskToken(fake).includes('x'.repeat(20)), 'the mask never shows the tail');
+assert.ok(maskToken(fake).includes(String(fake.length)), 'it does report the length');
+assert.equal(maskToken('short'), '*****');
+ok('the token is never printed in full');
+
+// ------------------------------------------------------------ intents
+assert.deepEqual(intentState(0), { members: false, messageContent: false });
+assert.deepEqual(intentState(1 << 14), { members: true, messageContent: false });
+assert.deepEqual(intentState(1 << 15), { members: true, messageContent: false }, 'limited bit counts');
+assert.deepEqual(intentState(1 << 18), { members: false, messageContent: true });
+assert.deepEqual(intentState(1 << 19), { members: false, messageContent: true });
+assert.deepEqual(intentState((1 << 14) | (1 << 18)), { members: true, messageContent: true });
+assert.deepEqual(intentState(undefined), { members: false, messageContent: false });
+ok('both the normal and limited intent bits are recognised');
+
+// ------------------------------------------------------------ env editing
+const before = [
+  '# A comment that must survive',
+  'DISCORD_TOKEN=',
+  '',
+  'CLIENT_ID=',
+  'SOMETHING_ELSE=keep me',
+  '',
+].join('\n');
+
+const after = upsertEnv(before, { DISCORD_TOKEN: 'abc', CLIENT_ID: '123', OWNER_DISCORD_ID: '999' });
+assert.match(after, /# A comment that must survive/);
+assert.match(after, /^DISCORD_TOKEN=abc$/m);
+assert.match(after, /^CLIENT_ID=123$/m);
+assert.match(after, /^SOMETHING_ELSE=keep me$/m, 'unknown keys untouched');
+assert.match(after, /^OWNER_DISCORD_ID=999$/m, 'new keys are appended');
+ok('existing .env lines and comments survive an update');
+
+// An undefined value means "leave it alone", not "blank it".
+const untouched = upsertEnv('DISCORD_CLIENT_SECRET=mine\n', { DISCORD_CLIENT_SECRET: undefined });
+assert.match(untouched, /DISCORD_CLIENT_SECRET=mine/, 'undefined leaves the key alone');
+ok('undefined does not erase an existing secret');
+
+// Writing the same values twice is stable, not additive.
+const once = upsertEnv(before, { DISCORD_TOKEN: 'abc' });
+const twice = upsertEnv(once, { DISCORD_TOKEN: 'abc' });
+assert.equal(twice, once);
+ok('re-running setup does not duplicate keys');
+
+// ------------------------------------------------------------ derived values
+const app = { id: '123456789012345678', owner: { id: '1052909930073567232' } };
+const values = setupEnvValues({ app });
+assert.equal(values.CLIENT_ID, '123456789012345678', 'CLIENT_ID comes from Discord');
+assert.equal(values.OWNER_DISCORD_ID, '1052909930073567232', 'a personal app owner is used');
+assert.equal(values.DISCORD_CLIENT_SECRET, undefined, 'no secret is invented');
+ok('CLIENT_ID is taken from the token, not typed');
+
+// A team-owned app reports a team, which is not a user id.
+const teamApp = { id: '123456789012345678', owner: { id: undefined }, team: { id: 't' } };
+assert.equal(setupEnvValues({ app: teamApp }).OWNER_DISCORD_ID, undefined, 'a team is not an owner id');
+ok('a team app does not write an unusable owner id');
+
+// An explicit owner always wins over what Discord reports.
+assert.equal(
+  setupEnvValues({ app, ownerId: '111111111111111111' }).OWNER_DISCORD_ID,
+  '111111111111111111',
+);
+ok('an explicit owner overrides the app owner');
+
+// ------------------------------------------------------------ invite link
+const invite = buildInvite({ clientId: '123456789012345678' });
+assert.match(invite, /^https:\/\/discord\.com\/oauth2\/authorize\?/);
+assert.match(invite, /client_id=123456789012345678/);
+assert.ok(invite.includes(`permissions=${BOT_PERMISSIONS}`), 'the reviewed permission set is used');
+assert.ok(invite.includes(encodeURIComponent(INVITE_SCOPE).replace(/%20/g, '+')), 'both scopes are present');
+assert.equal(buildInvite({ clientId: 'nope' }), null, 'no link without a real id');
+ok('the invite link uses the reviewed permissions and both scopes');
+
+// ------------------------------------------------------------ the network call
+// A local implementation, so no request leaves the machine. What is being checked
+// is how each answer is classified, which is the part that decides what the person
+// is told to fix.
+const respond = (status, body) => async () => ({
+  ok: status >= 200 && status < 300,
+  status,
+  json: async () => body,
+});
+
+const good = await fetchApplication({
+  token: fake,
+  fetchImpl: respond(200, { id: '123456789012345678', name: 'PRISM', flags: 1 << 15 }),
+});
+assert.equal(good.ok, true);
+assert.equal(good.app.name, 'PRISM');
+ok('a valid answer is returned');
+
+const unauthorised = await fetchApplication({ token: fake, fetchImpl: respond(401, {}) });
+assert.equal(unauthorised.ok, false);
+assert.equal(unauthorised.reason, 'token', '401 is an invalid token, not a generic error');
+ok('a rejected token is named as a token problem');
+
+const serverError = await fetchApplication({ token: fake, fetchImpl: respond(500, {}) });
+assert.equal(serverError.reason, 'discord');
+ok('a Discord outage is not blamed on the token');
+
+const noId = await fetchApplication({ token: fake, fetchImpl: respond(200, { name: 'x' }) });
+assert.equal(noId.ok, false, 'an answer without an id cannot drive setup');
+ok('a malformed answer is refused');
+
+const offline = await fetchApplication({
+  token: fake,
+  fetchImpl: async () => {
+    throw new Error('getaddrinfo ENOTFOUND');
+  },
+});
+assert.equal(offline.reason, 'network');
+assert.match(offline.detail, /was not checked/i, 'says the token was not judged');
+ok('a network failure does not claim the token is invalid');
+
+// The token is sent as a Bot header, never in the URL.
+let seenAuth = null;
+await fetchApplication({
+  token: fake,
+  fetchImpl: async (_url, init) => {
+    seenAuth = init.headers.Authorization;
+    return { ok: true, status: 200, json: async () => ({ id: '123456789012345678' }) };
+  },
+});
+assert.equal(seenAuth, `Bot ${fake}`);
+ok('the token is sent as a header, not a query string');
+
+console.log(`\n${checks} checks passed`);

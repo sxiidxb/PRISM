@@ -6,58 +6,14 @@
  * client id is public information, which is why the static site can carry it,
  * but it is read from the environment on the server so a second deployment
  * does not invite the wrong bot.
+ *
+ * The numbers live in `permissions.js`, which has no dependency on `env`. That
+ * lets the setup page build an invite before `.env` exists.
  */
 import { env } from './config.js';
+import { BOT_PERMISSIONS, BOT_PERMISSION_NAMES, INVITE_SCOPE, buildInvite } from './permissions.js';
 
-/**
- * Permissions PRISM actually uses, as bits. Kept explicit rather than derived
- * from the code, because Discord shows this list to a server owner before they
- * add the bot and every entry needs a reason to be there:
- *
- *   read/send messages + history, embeds, files, reactions, external emojis,
- *   mentions  - replying, logging, announcements, starboard, polls
- *   manage messages/channels/roles/threads/nicknames/webhooks
- *                                - moderation, tickets, ModMail, auto-roles
- *   kick, ban, timeout           - enforcement
- *   audit log, manage server     - anti-nuke and setup checks
- *   connect, move, mute, deafen  - temporary voice rooms
- *
- * `ManageGuild` is present so the dashboard can confirm the bot's own role is
- * high enough to act; it is not used to change any server settings.
- */
-export const BOT_PERMISSION_NAMES = [
-  'ViewChannel',
-  'SendMessages',
-  'SendMessagesInThreads',
-  'CreatePublicThreads',
-  'ManageThreads',
-  'EmbedLinks',
-  'AttachFiles',
-  'ReadMessageHistory',
-  'AddReactions',
-  'UseExternalEmojis',
-  'MentionEveryone',
-  'ManageMessages',
-  'ManageChannels',
-  'ManageRoles',
-  'ManageNicknames',
-  'ManageWebhooks',
-  'KickMembers',
-  'BanMembers',
-  'ModerateMembers',
-  'ManageGuild',
-  'ViewAuditLog',
-  'Connect',
-  'MoveMembers',
-  'MuteMembers',
-  'DeafenMembers',
-];
-
-// 1426899594486 - the sum of the bits above. Written out so a deployment with
-// no discord.js loaded (the static site) can use the same number.
-export const BOT_PERMISSIONS = '1426899594486';
-
-export const INVITE_SCOPE = 'bot applications.commands';
+export { BOT_PERMISSIONS, BOT_PERMISSION_NAMES, INVITE_SCOPE };
 
 /**
  * Build an invite URL.
@@ -118,3 +74,5 @@ export function safeInviteUrl(options) {
     return null;
   }
 }
+
+export { buildInvite };

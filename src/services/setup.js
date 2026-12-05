@@ -1,0 +1,208 @@
+/**
+ * First-run setup: turn one pasted token into a working `.env`.
+ *
+ * The reason this exists as code rather than as instructions: the token is the one
+ * value a person cannot look up, and the surrounding steps are where people get
+ * stuck. `CLIENT_ID` has to match the token's application or commands register
+ * against the wrong app and silently never appear. The two privileged intents have
+ * to be on or the scanner reads nothing. Doing that by hand means copying ids
+ * between two browser tabs and hoping they match.
+ *
+ * Discord answers all of it if you ask with the token, so this does the asking:
+ * `GET /applications/@me` returns the application id, its name, its intent flags and
+ * how many servers it is in. One paste, everything else derived.
+ *
+ * Everything here is pure apart from `fetchApplication`, which takes its `fetch` as
+ * an argument so it can be tested without a network.
+ */
+
+const API = 'https://discord.com/api/v10';
+
+/**
+ * Privileged-intent bits on the application object.
+ *
+ * Each intent has a normal and a `_LIMITED` bit. "Limited" is what you get under
+ * 100 servers: the intent is on, but unverified. Checking only the normal bit would
+ * report a perfectly working small bot as broken.
+ */
+export const INTENT_BITS = {
+  members: (1 << 14) | (1 << 15),
+  messageContent: (1 << 18) | (1 << 19),
+};
+
+/** Which privileged intents the flags say are on. */
+export function intentState(flags) {
+  const value = Number(flags) || 0;
+  return {
+    members: (value & INTENT_BITS.members) !== 0,
+    messageContent: (value & INTENT_BITS.messageContent) !== 0,
+  };
+}
+
+/**
+ * Why a pasted value cannot be a bot token, or null when it could be.
+ *
+ * This is a shape check, not proof. Only Discord can say whether a token is valid,
+ * which is what `fetchApplication` does. The point of checking here is to catch the
+ * two mistakes that are otherwise baffling: pasting the client secret (no dots) and
+ * pasting something with a trailing space or a newline.
+ */
+export function tokenProblem(token) {
+  const value = String(token ?? '').trim();
+  if (!value) return 'Nothing was pasted.';
+  if (/\s/.test(value)) return 'The token contains a space or a line break. Paste it as a single value.';
+  if (value.split('.').length < 3) {
+    return 'That does not look like a bot token. A token has three dot-separated parts; an OAuth client secret has none.';
+  }
+  if (value.length < 50) return 'That is too short to be a bot token. It was probably cut off when copying.';
+  return null;
+}
+
+/**
+ * A short, safe description of a token for a log line.
+ *
+ * Never the value. Length plus the first and last character is enough to tell two
+ * pastes apart, which is the only reason to print anything at all.
+ */
+export function maskToken(token) {
+  const value = String(token ?? '');
+  if (!value) return '(empty)';
+  if (value.length <= 8) return '*'.repeat(value.length);
+  return `${value.slice(0, 2)}${'*'.repeat(Math.min(12, value.length - 4))}${value.slice(-2)} (${value.length} chars)`;
+}
+
+/**
+ * Ask Discord what this token belongs to.
+ *
+ * A 401 is reported as an invalid token rather than as an error, because it is the
+ * expected outcome of a wrong paste and the fix is different. A network failure is
+ * separate again: the token may be fine and the computer simply cannot reach
+ * Discord, and telling someone their token is invalid in that case sends them to
+ * regenerate a working token.
+ *
+ * @returns {Promise<{ok: true, app: object} | {ok: false, reason: string, detail: string}>}
+ */
+export async function fetchApplication({ token, fetchImpl = fetch, timeoutMs = 12_000 } = {}) {
+  let response;
+  try {
+    response = await fetchImpl(`${API}/applications/@me`, {
+      headers: { Authorization: `Bot ${String(token).trim()}` },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (err) {
+    return {
+      ok: false,
+      reason: 'network',
+      detail:
+        `Could not reach Discord (${err?.message ?? 'network error'}). ` +
+        'The token was not checked. Check the internet connection and try again.',
+    };
+  }
+
+  if (response.status === 401) {
+    return {
+      ok: false,
+      reason: 'token',
+      detail: 'Discord rejected this token. It may have been reset, or copied from a different application.',
+    };
+  }
+
+  if (!response.ok) {
+    return {
+      ok: false,
+      reason: 'discord',
+      detail: `Discord answered ${response.status}. Try again in a moment.`,
+    };
+  }
+
+  let app;
+  try {
+    app = await response.json();
+  } catch {
+    return { ok: false, reason: 'discord', detail: 'Discord sent a reply that could not be read.' };
+  }
+
+  if (!/^\d{17,20}$/.test(String(app?.id ?? ''))) {
+    return { ok: false, reason: 'discord', detail: 'Discord did not return an application id for this token.' };
+  }
+
+  return { ok: true, app };
+}
+
+/**
+ * Merge values into a `.env` file without disturbing anything else.
+ *
+ * A `.env` is written by a person and full of comments explaining choices. Rewriting
+ * it from scratch would throw those away and make the file worse every time this
+ * runs. So existing `KEY=value` lines are replaced in place and new keys are
+ * appended; comments, blank lines and unknown keys are left exactly as they were.
+ *
+ * A value of `undefined` means "leave this key alone", which is different from an
+ * empty string meaning "set it to empty".
+ *
+ * @param {string} text  the current file, or ''
+ * @param {Record<string, string|undefined>} updates
+ * @returns {string}
+ */
+export function upsertEnv(text, updates) {
+  const pending = new Map(
+    Object.entries(updates).filter(([, value]) => value !== undefined && value !== null),
+  );
+
+  const lines = String(text ?? '').split('\n');
+  const out = lines.map((line) => {
+    const match = /^([A-Z][A-Z0-9_]*)\s*=/.exec(line);
+    if (!match) return line;
+    const key = match[1];
+    if (!pending.has(key)) return line;
+    const value = pending.get(key);
+    pending.delete(key);
+    return `${key}=${value}`;
+  });
+
+  // Drop a trailing run of blank lines before appending, so repeated runs do not
+  // accumulate empty space.
+  while (out.length && out[out.length - 1].trim() === '') out.pop();
+
+  for (const [key, value] of pending) {
+    out.push(`${key}=${value}`);
+  }
+
+  return `${out.join('\n')}\n`;
+}
+
+/**
+ * The values setup writes.
+ *
+ * `CLIENT_ID` comes from Discord rather than from the person, which is the whole
+ * point: it is guaranteed to match the token. `DISCORD_CLIENT_SECRET` is optional
+ * and only affects dashboard sign-in; the bot runs without it.
+ *
+ * `OWNER_DISCORD_ID` is only written when the application has a single human owner.
+ * A team-owned app reports the team here, and writing a team id would leave the bot
+ * with an owner that can never activate anything.
+ */
+export function setupEnvValues({ app, clientSecret, ownerId } = {}) {
+  const values = {
+    DISCORD_TOKEN: app ? '__TOKEN__' : undefined,
+    CLIENT_ID: app?.id,
+  };
+
+  // A personal app lists its owner as a user; a team app lists a team, with no id
+  // that could be a Discord user. Only the first is useful here.
+  const appOwner = app?.owner?.id;
+  const resolvedOwner = ownerId || (/^\d{17,20}$/.test(String(appOwner ?? '')) ? String(appOwner) : undefined);
+  if (resolvedOwner) values.OWNER_DISCORD_ID = resolvedOwner;
+
+  if (clientSecret) values.DISCORD_CLIENT_SECRET = clientSecret;
+  return values;
+}
+
+/** True when a value looks like a redirect-capable host rather than a local one. */
+export function isLocalAddress(value) {
+  try {
+    return ['127.0.0.1', 'localhost', '::1'].includes(new URL(String(value)).hostname);
+  } catch {
+    return false;
+  }
+}

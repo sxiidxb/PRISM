@@ -373,6 +373,14 @@ export function setupPage({ missing = [], offlineReason = null } = {}) {
       ? `<div class="banner bad">Missing: <strong>${esc(missing.join(', '))}</strong></div>`
       : '<div class="banner bad">Something is still wrong with the sign-in settings. Check the redirect URL below.</div>'
   }
+  ${
+    env.dashboardLocal
+      ? `<div class="banner info"><strong>The quickest fix:</strong> run <code>npm run setup</code> in the project folder.
+         It opens a local page where you paste your bot token; it checks the token, fills in the matching
+         <code>CLIENT_ID</code> and the owner, and starts the bot. Nothing is sent anywhere except Discord,
+         and the token is never printed.</div>`
+      : ''
+  }
   <ol class="steps signin-steps">
     <li><h3><code>DISCORD_CLIENT_SECRET</code></h3><p>Developer Portal &rarr; your app &rarr; OAuth2 &rarr; Client Secret. Sign-in cannot work without it, and the owner panel is only reachable through sign-in.</p></li>
     <li><h3><code>CLIENT_ID</code></h3><p>Developer Portal &rarr; General Information &rarr; Application ID. The Add PRISM button and the sign-in redirect both need it.</p></li>

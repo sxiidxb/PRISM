@@ -91,8 +91,24 @@ value the browser sends.
 
 ## Run it
 
+The short version: one token, and everything else is worked out for you.
+
 ```sh
 npm install
+npm run setup      # paste your bot token into a local page; it writes .env for you
+```
+
+**`npm run setup`** opens a page on `http://127.0.0.1:3456` that asks for one thing: your
+bot token. It checks the shape locally, asks Discord what the token belongs to, and then
+writes `.env` with the token, the `CLIENT_ID` that provably matches it, and you as the
+owner. It also tells you whether the two privileged intents are on, because without them
+the scanner reads nothing and the failure is silent. Then it starts the bot for you.
+
+Two things that page deliberately does not do: it never sends the token anywhere except
+Discord's own API, and it never prints it. The page is bound to `127.0.0.1`, so it is not
+reachable from your network. If you prefer to do it by hand:
+
+```sh
 cp .env.example .env      # fill in DISCORD_TOKEN, CLIENT_ID, DISCORD_CLIENT_SECRET
 npm run doctor            # checks the whole install and says what is wrong, in order
 npm start
