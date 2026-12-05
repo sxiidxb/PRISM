@@ -34,116 +34,164 @@ function withCsrf(html, token, { isOwner = false } = {}) {
     .join(isOwner ? '<a href="/admin">Owner panel</a>' : '');
 }
 
-const STYLE = `
-:root{--bg:#141010;--card:#211a18;--card2:#2a2220;--line:#3b302d;--text:#f2ece9;--muted:#a89b96;--green:#2fe06b;--green-dim:#1c7a3f;--red:#ff6b6b;--amber:#ffc857}
+// Exported so a test can assert the dashboard palette stays in step with the
+// public site's stylesheet. Nothing else should import it.
+export const STYLE = `
+/* PRISM dashboard.
+   Deliberately the same design language as the public site: white page, quiet
+   grey tiles, one blue action, Apple-style type. The dashboard used to be a dark
+   charcoal panel with green accents, which made the product look like two
+   different things depending on whether you were reading the site or using it.
+
+   --green is kept as an alias for --accent rather than renamed everywhere:
+   hundreds of rules below already say var(--green), and a mass rename is a risk
+   with no visible benefit. New rules should use --accent. */
+:root{
+  --bg:#ffffff; --card:#ffffff; --card2:#f5f5f7; --soft:#f5f5f7;
+  --line:#e6e6eb; --line-2:#dcdce2;
+  --text:#1d1d1f; --muted:#6b6b71; --muted-2:#5f5f66;
+  --accent:#0066cc; --accent-2:#0071e3; --green:var(--accent); --green-dim:#0a4d99;
+  --good:#1a7f37; --good-bg:#eefaf1; --good-line:#bfe6cb;
+  --warn:#8a6100; --warn-bg:#fff8e6; --warn-line:#f2dda2;
+  --danger:#b42318; --danger-bg:#fdf0f0; --danger-line:#f5c2c2;
+  --info:#0b4a9e; --info-bg:#eef4ff; --info-line:#c7dbff;
+  --r:18px; --ease:cubic-bezier(.28,.11,.32,1);
+}
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;background:radial-gradient(1100px 520px at 82% -12%,#33201a,transparent),var(--bg);color:var(--text);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-a{color:var(--green);text-decoration:none}
-a:hover{text-decoration:underline}
-.top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 28px;border-bottom:1px solid var(--line)}
-.brand{display:flex;align-items:center;gap:12px;color:var(--text);font-weight:800;letter-spacing:.14em;font-size:18px}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--text);
+  font:15px/1.55 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  letter-spacing:-.01em;-webkit-font-smoothing:antialiased}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline;text-underline-offset:2px}
+.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:16px;
+  padding:0 28px;height:52px;background:rgba(255,255,255,.82);
+  backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);
+  border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:9px;color:var(--text);font-weight:600;letter-spacing:.06em;font-size:15px}
 .brand:hover{text-decoration:none}
-.ring{width:38px;height:38px;border-radius:50%;border:4px solid var(--green);display:grid;place-items:center;font-size:13px;font-weight:800;color:var(--green);box-shadow:0 0 18px rgba(47,224,107,.25)}
+/* The same prism mark the public site uses, so the header reads as one product
+   rather than two. The .ring is the fallback if that file is ever unavailable. */
+.brand img{width:22px;height:22px;flex:none}
+.ring{width:26px;height:26px;border-radius:50%;border:2.5px solid var(--accent);display:grid;place-items:center;
+  font-size:10px;font-weight:800;color:var(--accent);letter-spacing:0}
 .who{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:13px}
 .who img{width:28px;height:28px;border-radius:50%}
-main{max-width:1080px;margin:0 auto;padding:32px 22px 64px}
-.hero{background:linear-gradient(160deg,#2b211e,#1d1715);border:1px solid var(--line);border-radius:20px;padding:34px;margin:8vh auto 0;max-width:620px}
-.hero .brand{font-size:30px;letter-spacing:.2em}
-.hero .phonetic{color:var(--muted);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;margin:10px 0 18px}
-.hero p.tag{color:#d9cfca;font-size:16px;margin:0 0 22px}
+main{max-width:1080px;margin:0 auto;padding:40px 22px 72px}
+.hero{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:36px;margin:6vh auto 0;max-width:620px;
+  box-shadow:0 1px 2px rgba(0,0,0,.04),0 12px 40px rgba(0,0,0,.05)}
+.hero .brand{font-size:26px;letter-spacing:.2em;font-weight:700}
+.hero .brand img{width:38px;height:38px}
+.hero .ring{width:38px;height:38px;font-size:13px}
+.hero .phonetic{color:var(--muted);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;margin:12px 0 18px;font-size:13px}
+.hero p.tag{color:var(--muted-2);font-size:16px;margin:0 0 22px}
 /* The four steps, on the sign-in page. Numbered by the counter rather than by
    markup so the list stays a plain <ol> for a screen reader. */
 .signin-steps{list-style:none;counter-reset:step;margin:26px 0 0;padding:0;text-align:left}
-.signin-steps li{counter-increment:step;position:relative;padding:0 0 14px 38px;border-left:1px solid var(--line);margin-left:11px}
+.signin-steps li{counter-increment:step;position:relative;padding:0 0 16px 38px;border-left:1px solid var(--line);margin-left:11px}
 .signin-steps li:last-child{border-left-color:transparent;padding-bottom:0}
-.signin-steps li::before{content:counter(step);position:absolute;left:-11px;top:-2px;width:22px;height:22px;border-radius:50%;background:var(--card);border:1px solid var(--line);color:var(--green);font-size:11px;font-weight:700;display:grid;place-items:center}
-.signin-steps h3{margin:0 0 2px;font-size:14px;font-weight:700;color:var(--text)}
+.signin-steps li::before{content:counter(step);position:absolute;left:-11px;top:-2px;width:22px;height:22px;border-radius:50%;
+  background:var(--card);border:1px solid var(--line-2);color:var(--accent);font-size:11px;font-weight:700;display:grid;place-items:center}
+.signin-steps h3{margin:0 0 2px;font-size:14px;font-weight:600;color:var(--text)}
 .signin-steps p{margin:0;font-size:13px;color:var(--muted)}
-.btn{display:inline-block;border:0;border-radius:999px;padding:12px 22px;font-weight:700;font-size:14px;cursor:pointer;background:var(--green);color:#06130a}
-.btn:hover{text-decoration:none;filter:brightness(1.05)}
-.btn.secondary{background:transparent;color:var(--text);border:1px solid var(--line)}
-.btn.danger{background:#3a1d1d;color:#ffb3b3;border:1px solid #5b2a2a}
-.btn.small{padding:6px 14px;font-size:12px;font-weight:600;border-radius:8px;white-space:nowrap}
-h1{font-size:26px;margin:0 0 6px}
-h2{font-size:17px;margin:0 0 4px}
-p.sub{color:var(--muted);margin:0 0 24px}
+.btn{display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:980px;padding:0 22px;min-height:38px;
+  font-weight:500;font-size:14px;cursor:pointer;background:var(--accent);color:#fff;transition:background .2s var(--ease)}
+.btn:hover{background:var(--accent-2);text-decoration:none}
+.btn:active{transform:scale(.99)}
+.btn.secondary{background:var(--card);color:var(--accent);border:1px solid var(--line-2)}
+.btn.secondary:hover{background:var(--soft)}
+.btn.danger{background:var(--danger-bg);color:var(--danger);border:1px solid var(--danger-line)}
+.btn.danger:hover{background:#fbe4e4}
+.btn.small{padding:0 14px;min-height:30px;font-size:12.5px;font-weight:500}
+h1{font-size:clamp(28px,3.6vw,40px);line-height:1.08;font-weight:600;letter-spacing:-.03em;margin:0 0 10px}
+h2{font-size:20px;line-height:1.25;font-weight:600;letter-spacing:-.02em;margin:0 0 6px}
+p.sub{color:var(--muted);margin:0 0 24px;font-size:17px}
 .grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}
-.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px}
-.card h3{margin:0 0 6px;font-size:14px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.08em}
-.big{font-size:30px;font-weight:800;line-height:1.1}
-.pill{display:inline-block;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;border:1px solid var(--line);color:var(--muted)}
-.pill.on{color:#0a1b10;background:var(--green);border-color:var(--green)}
-.pill.off{background:#2b2321}
-.pill.warn{color:#2a1c04;background:var(--amber);border-color:var(--amber)}
-.pill.ok{color:#0a1b10;background:var(--green);border-color:var(--green)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:20px;
+  box-shadow:0 1px 2px rgba(0,0,0,.03)}
+.card h3{margin:0 0 6px;font-size:11.5px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.08em}
+.big{font-size:30px;font-weight:600;line-height:1.1;letter-spacing:-.02em}
+.pill{display:inline-block;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:600;border:1px solid var(--line-2);color:var(--muted);background:var(--soft)}
+.pill.on{color:#fff;background:var(--accent);border-color:var(--accent)}
+.pill.off{background:var(--soft);color:var(--muted)}
+.pill.warn{color:var(--warn);background:var(--warn-bg);border-color:var(--warn-line)}
+.pill.ok{color:var(--good);background:var(--good-bg);border-color:var(--good-line)}
 .two-col{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px}
-.swatch{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
-.rules-preview{white-space:pre-wrap;font:13px/1.65 ui-monospace,SFMono-Regular,Menlo,monospace;background:#0d1117;border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 10px;color:#dbe4ee}
+.swatch{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}
+/* A preview of message text as Discord renders it, so it stays dark on purpose:
+   it is a simulation of someone else's UI, not part of this page. */
+.rules-preview{white-space:pre-wrap;font:13px/1.65 ui-monospace,SFMono-Regular,Menlo,monospace;background:#313338;border:1px solid #26272b;border-radius:12px;padding:16px;margin:0 0 10px;color:#dbdee1}
 .step-list{margin:0;padding-left:20px;font-size:14px;line-height:1.7}
 .step-list li{margin-bottom:2px}
 .ladder{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.ladder-row{margin:0}
-.cmd-row{border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px;background:rgba(255,255,255,.015)}
+.cmd-row{border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px;background:var(--card2)}
 .cmd-row .row{display:grid;grid-template-columns:1fr 150px;gap:12px}
 .tabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 24px}
-.tabs a{padding:8px 14px;border-radius:999px;color:var(--muted);border:1px solid transparent;font-size:14px}
-.tabs a:hover{background:var(--card2);text-decoration:none}
-.tabs a.active{color:var(--text);background:var(--card2);border-color:var(--line)}
-section.form{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px;margin-bottom:18px}
+.tabs a{padding:7px 14px;border-radius:980px;color:var(--muted-2);border:1px solid transparent;font-size:14px}
+.tabs a:hover{background:var(--soft);text-decoration:none}
+.tabs a.active{color:var(--text);background:var(--soft);border-color:var(--line)}
+section.form{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:22px;margin-bottom:18px;
+  box-shadow:0 1px 2px rgba(0,0,0,.03)}
 section.form h2{margin-bottom:2px}
 section.form .hint{color:var(--muted);font-size:13px;margin:0 0 16px}
 label.field{display:block;margin:0 0 14px}
 label.field span{display:block;font-size:13px;color:var(--muted);margin-bottom:5px}
-input[type=text],input[type=number],select,textarea{width:100%;background:#171210;border:1px solid var(--line);color:var(--text);border-radius:10px;padding:10px 12px;font:inherit}
+input[type=text],input[type=number],input[type=password],select,textarea{width:100%;background:var(--card);border:1px solid var(--line-2);
+  color:var(--text);border-radius:10px;padding:9px 12px;font:inherit;transition:border-color .15s var(--ease),box-shadow .15s var(--ease)}
+input[type=text]:focus,input[type=number]:focus,input[type=password]:focus,select:focus,textarea:focus{
+  outline:0;border-color:var(--accent);box-shadow:0 0 0 3px rgba(0,102,204,.15)}
 textarea{min-height:90px;resize:vertical}
 select[multiple]{min-height:104px;max-height:180px}
-input[type=checkbox]{accent-color:var(--green);width:16px;height:16px;margin-right:8px;vertical-align:-2px}
+input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px;margin-right:8px;vertical-align:-2px}
 .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:0 16px;align-items:start}
 /* A toggle sits at the top of its cell so it lines up with the field beside it. */
 .row .checkline{margin:0 0 14px;align-self:start}
 .checks{display:flex;flex-wrap:wrap;gap:14px 22px;margin:4px 0 14px}
 .checks label{font-size:14px;color:var(--text)}
-.actions{display:flex;gap:10px;align-items:center;margin-top:6px}
+.actions{display:flex;gap:10px;align-items:center;margin-top:6px;flex-wrap:wrap}
 .muted{color:var(--muted)}
+.hint{color:var(--muted);font-size:13px}
 .banner{border-radius:12px;padding:12px 16px;margin:0 0 18px;font-size:14px;border:1px solid}
-.banner.ok{background:#12251a;border-color:#1c4a2c;color:#bdf0cd}
-.banner.bad{background:#2b1616;border-color:#5b2a2a;color:#ffc4c4}
-.banner.info{background:#1b1a26;border-color:#31304a;color:#cfcdf2}
-.banner.warn{background:#2a2210;border-color:#5c4a1f;color:#f4e2b4}
+.banner.ok{background:var(--good-bg);border-color:var(--good-line);color:var(--good)}
+.banner.bad{background:var(--danger-bg);border-color:var(--danger-line);color:var(--danger)}
+.banner.info{background:var(--info-bg);border-color:var(--info-line);color:var(--info)}
+.banner.warn{background:var(--warn-bg);border-color:var(--warn-line);color:var(--warn)}
 table{width:100%;border-collapse:collapse;font-size:14px}
 .scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
-th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
-th{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.06em}
-code{background:#171210;border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:13px}
+th,td{text-align:left;padding:11px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:600;font-size:11.5px;text-transform:uppercase;letter-spacing:.06em}
+code{background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:12.5px;
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
 /* A date or an id in a table is read as one thing, so it must not break across
    lines. Wrapping there looked like two rows on the owner panel. */
 td.nowrap,td code,th.nowrap{white-space:nowrap}
-.sev-critical{color:#ff8a8a;font-weight:700}
-.sev-high{color:#ffb066;font-weight:700}
-.sev-medium{color:var(--amber);font-weight:700}
-.sev-low{color:#8fc7ff;font-weight:700}
+.sev-critical{color:#b42318;font-weight:600}
+.sev-high{color:#c2410c;font-weight:600}
+.sev-medium{color:#8a6100;font-weight:600}
+.sev-low{color:var(--accent);font-weight:600}
 .guildcard{display:flex;align-items:center;justify-content:space-between;gap:14px}
-.guildcard .name{display:flex;align-items:center;gap:12px;font-weight:700}
+.guildcard .name{display:flex;align-items:center;gap:12px;font-weight:600}
 .guildcard img,.avatar-fallback{width:42px;height:42px;border-radius:12px}
-.avatar-fallback{display:grid;place-items:center;background:var(--card2);color:var(--muted);font-weight:800}
+.avatar-fallback{display:grid;place-items:center;background:var(--soft);color:var(--muted);font-weight:700}
 .admin-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .admin-actions form{display:flex;gap:6px;align-items:center;margin:0}
 .admin-actions input[type=number]{width:74px;padding:6px 8px;border-radius:8px}
-.admin-actions .btn{padding:7px 12px;font-size:13px}
+.admin-actions .btn{padding:0 12px;min-height:30px;font-size:13px}
 /* Two decisions side by side. The cell is often narrow, so the row is told not
    to wrap; the buttons keep their own text and stay one click each. */
 .row-actions{display:flex;flex-wrap:nowrap;gap:6px;align-items:center}
 .row-actions form{display:flex;margin:0}
 .row-actions .btn{white-space:nowrap}
 @media (max-width:720px){.admin-actions{flex-direction:column;align-items:stretch}}
-footer{color:var(--muted);font-size:12px;text-align:center;padding:0 0 30px}
+footer{color:var(--muted);font-size:12px;text-align:center;padding:0 0 34px}
 /* A card preview. Deliberately shaped like Discord's own embed (dark panel,
    coloured bar on the left, small grey footer) so an owner can judge the accent
-   colour and the amount of text rather than a dashboard approximation of it. */
-.dc-msg{background:#0d1117;border-radius:12px;padding:14px;margin:0 0 12px}
-.dc-embed{background:#232428;border-left:4px solid #4f545c;border-radius:6px;padding:14px 16px;display:flex;gap:14px}
+   colour and the amount of text rather than a dashboard approximation of it.
+   Dark on purpose: it simulates Discord, it is not this page's own styling. */
+.dc-msg{background:#313338;border-radius:12px;padding:14px;margin:0 0 12px}
+.dc-embed{background:#2b2d31;border-left:4px solid #4f545c;border-radius:6px;padding:14px 16px;display:flex;gap:14px}
 .dc-body{flex:1;min-width:0}
 .dc-thumb{width:64px;height:64px;border-radius:8px;order:2;object-fit:cover;flex:none}
-.dc-title{font-weight:700;font-size:16px;margin-bottom:6px;word-wrap:break-word}
+.dc-title{font-weight:700;font-size:16px;margin-bottom:6px;word-wrap:break-word;color:#f2f3f5}
 .dc-desc{font-size:14px;line-height:1.5;color:#dbdee1;word-wrap:break-word}
 .dc-fields{margin-top:10px;display:grid;gap:8px}
 .dc-field-name{font-size:13px;font-weight:700;color:#f2f3f5}
@@ -151,15 +199,27 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:0 0 30px}
 .dc-footer{font-size:11px;color:#a3a6aa;margin-top:10px}
 .dc-content{font-size:13px;color:#f2f3f5;margin-top:8px}
 .theme-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
-.theme-card{border:1px solid var(--line);border-radius:12px;padding:12px;background:rgba(255,255,255,.015)}
-.theme-card.on{border-color:var(--green);box-shadow:0 0 0 1px var(--green) inset}
-.theme-card .tname{font-weight:700;font-size:14px;display:flex;align-items:center;gap:8px}
+.theme-card{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--card2)}
+.theme-card.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+.theme-card .tname{font-weight:600;font-size:14px;display:flex;align-items:center;gap:8px}
 .theme-card .tnote{font-size:12px;color:var(--muted);margin-top:4px}
 .theme-card .tbar{height:6px;border-radius:999px;margin:8px 0}
 .theme-card form{margin:8px 0 0}
-.theme-card .btn{width:100%;padding:7px 10px;font-size:12px}
-@media (max-width:600px){main{padding:22px 14px 48px}.hero{padding:24px}}
+.theme-card .btn{width:100%;padding:0 10px;min-height:30px;font-size:12px}
+@media (max-width:600px){main{padding:24px 14px 48px}.hero{padding:24px}}
 `;
+
+/**
+ * The brand mark, shared by every page including the standalone ones.
+ *
+ * The public site shows a glass prism next to the wordmark. Using the same file
+ * here means the site, the sign-in page and the dashboard read as one product;
+ * the lettered ring was a stand-in from when the dashboard had its own look.
+ */
+export function brandMark({ href = null } = {}) {
+  const inner = '<img src="/assets/logo/prism-mark.svg" alt="" width="22" height="22"> PRISM';
+  return href ? `<a class="brand" href="${esc(href)}">${inner}</a>` : `<div class="brand">${inner}</div>`;
+}
 
 /**
  * The page frame.
@@ -179,7 +239,7 @@ function shell({ title, body, user, script = null }) {
 <title>${esc(title)} · PRISM</title><style>${STYLE}</style></head>
 <body>
 <header class="top">
-  <a class="brand" href="${home}"><span class="ring">P</span> PRISM</a>
+  ${brandMark({ href: home })}
   <div class="who">${
     user
       ? `<span>${esc(user.username)}</span><!--OWNER_LINK--><a href="/logout">Sign out</a>`
@@ -323,7 +383,7 @@ export function landingPage({ error, configured, offline = null }) {
     user: null,
     body: `
 <div class="hero">
-  <div class="brand"><span class="ring">P</span> PRISM</div>
+  ${brandMark()}
   <div class="phonetic">/ˈprɪzəm/</div>
   <p class="tag">A moderation bot that scans for violations with quiet, focused precision.</p>
   ${error ? `<div class="banner bad">${esc(error)}</div>` : ''}
@@ -364,7 +424,7 @@ export function setupPage({ missing = [], offlineReason = null } = {}) {
     user: null,
     body: `
 <div class="hero">
-  <div class="brand"><span class="ring">P</span> PRISM</div>
+  ${brandMark()}
   <div class="phonetic">setup</div>
   <p class="tag">The dashboard is running on <strong>${esc(env.dashboardBaseUrl)}</strong>. A few values in <code>.env</code> are still empty, so sign-in and the owner panel cannot work yet.</p>
   ${offlineReason ? `<div class="banner bad">${esc(offlineReason)}</div>` : ''}
@@ -877,7 +937,7 @@ ${flashHtml(flash)}
     ${
       config.modules?.desk
         ? ''
-        : '<p class="hint" style="color:var(--warn,#ffc857)">Tickets are switched off. Turn on Desk under Modules, or the button will do nothing.</p>'
+        : '<p class="hint" style="color:var(--warn)">Tickets are switched off. Turn on Desk under Modules, or the button will do nothing.</p>'
     }
     <div class="row">
       ${field('Staff role', `<select name="ticketStaffRoleId"><option value="">— none —</option>${optionList(roles, tickets.staffRoleId)}</select>`, 'Who can see every ticket.')}

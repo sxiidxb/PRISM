@@ -351,7 +351,7 @@ ${flashHtml(flash)}
   <h2>Send from your site</h2>
   <p class="hint">POST JSON to this address with the token in the Authorization header.</p>
   <p><code>${esc(endpoint)}</code></p>
-  <pre style="overflow-x:auto;background:#171210;border:1px solid var(--line);border-radius:10px;padding:12px;font-size:12px;white-space:pre-wrap;word-break:break-all">curl -X POST ${esc(endpoint)} \\
+  <pre style="overflow-x:auto;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:12px;white-space:pre-wrap;word-break:break-all">curl -X POST ${esc(endpoint)} \\
   -H "Authorization: Bearer YOUR_TOKEN" \\
   -H "Content-Type: application/json" \\
   -d '{"guildId":"${guild.id}","id":"post-42","action":"Published","title":"Hello","summary":"First post","url":"https://example.com/hello"}'</pre>
@@ -468,7 +468,7 @@ ${flashHtml(flash)}
 ${
   active
     ? ''
-    : '<p class="hint" style="color:var(--warn,#ffc857)">Scheduled posts and giveaways are switched off under Automations. Queued posts will wait until you turn them back on.</p>'
+    : '<p class="hint" style="color:var(--warn)">Scheduled posts and giveaways are switched off under Automations. Queued posts will wait until you turn them back on.</p>'
 }
 
 <section class="form">
@@ -759,7 +759,7 @@ ${flashHtml(flash)}
     <h2>Message</h2>
     <div class="row">
       ${field('Channel', `<select name="channelId" required><option value="">— pick one —</option>${optionList(channels, '')}</select>`)}
-      ${field('Colour (optional)', '<input type="text" name="color" maxlength="7" placeholder="#2fe06b">')}
+      ${field('Colour (optional)', '<input type="text" name="color" maxlength="7" placeholder="#0066cc">')}
     </div>
     ${field('Text', '<textarea name="content" maxlength="2000" placeholder="Up to 2,000 characters."></textarea>')}
     ${field('Embed title (optional)', '<input type="text" name="title" maxlength="256">')}
