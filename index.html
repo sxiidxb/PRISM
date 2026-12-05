@@ -1,0 +1,562 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PRISM — A Discord bot that keeps your server safe</title>
+  <meta name="description" content="PRISM removes bad messages, checks new members, runs tickets and gives you one simple dashboard.">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="favicon.ico" sizes="any">
+  <link rel="icon" href="assets/logo/prism-mark.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/logo/apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="PRISM">
+  <meta property="og:title" content="PRISM — A Discord bot that keeps your server safe">
+  <meta property="og:description" content="Removes bad messages, checks new members, runs tickets. One simple dashboard.">
+  <meta property="og:image" content="https://prismbot.cc.cd/assets/social/prism-og-1200x630.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The PRISM mark beside the words: A bot that keeps your server safe.">
+  <meta property="og:url" content="https://prismbot.cc.cd">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://prismbot.cc.cd/">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <link rel="stylesheet" href="styles.css">
+  <script src="main.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="nav" id="nav" data-open="false">
+    <div class="nav-inner">
+      <a class="brand" href="#top" aria-label="PRISM home">
+        <img src="assets/logo/prism-mark.svg" alt="" width="22" height="22">
+        <span>PRISM</span>
+      </a>
+
+      <nav class="nav-links" id="nav-links" aria-label="Main">
+        <a href="#features">Features</a>
+        <a href="features.html">Every feature</a>
+        <a href="#start">How it works</a>
+        <a href="#safety">Safety</a>
+        <a href="#order">Custom orders</a>
+        <a href="questions.html">Questions</a>
+        <a href="/dashboard.html">Dashboard</a>
+        <a href="https://discord.gg/wRyCRF75At" target="_blank" rel="noopener noreferrer">Support</a>
+      </nav>
+
+      <div class="nav-actions">
+        <a class="btn btn-small" href="/dashboard.html">Continue with Discord</a>
+        <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav-links" aria-label="Open menu">
+          <span></span><span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top">
+      <p class="kicker">PRISM for Discord</p>
+      <h1>A bot that keeps<br><span class="grad">your server safe.</span></h1>
+      <p class="lede">
+        PRISM removes bad messages, checks new members, runs tickets and keeps a private
+        inbox for your staff. You turn on only the parts you want, and set it up from one
+        simple dashboard.
+      </p>
+
+      <div class="cta">
+        <a class="btn" href="/dashboard.html">Continue with Discord</a>
+        <a class="link" href="#features">See what it does <span aria-hidden="true">›</span></a>
+      </div>
+      <p class="note">Free to add · Sign in, add the bot, then request activation</p>
+
+      <div class="stage">
+        <div class="stage-inner">
+          <div class="stage-bar">
+            <img src="assets/logo/prism-mark.svg" alt="" width="18" height="18">
+            <b>Shield</b>
+            <span>#general</span>
+            <span class="pill">On</span>
+          </div>
+          <div class="stage-body">
+            <img class="stage-mark" src="assets/logo/prism-mark.svg" alt="" width="148" height="148">
+            <div class="stage-copy">
+              <p class="stage-title">Your server, handled.</p>
+              <p class="stage-line">Bad messages are removed before anyone sees them. No setup, no extra bot.</p>
+              <ul class="stage-stats">
+                <li><span>This week</span><strong>128 actions</strong></li>
+                <li><span>Names blocked</span><strong>24</strong></li>
+                <li><span>Pictures stored</span><strong>0</strong></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="caption">A look at the PRISM dashboard. Every module and setting lives in one place.</p>
+    </section>
+
+    <section id="features" class="section">
+      <div class="wrap">
+        <h2>Everything in one bot.</h2>
+        <p class="sub">
+          Every part below is a switch that belongs to your server. Turn on one or turn on all of
+          them. Nothing changes for a server the owner has not activated.
+        </p>
+
+        <ul class="tiles">
+          <li class="tile big">
+            <p class="tile-eyebrow">Scanning</p>
+            <h3>Shield</h3>
+            <p>
+              Reads messages and removes the bad ones before anyone sees them. Scam links, invite
+              spam, all-caps walls, copy-paste floods and rule-breaking names are handled quietly,
+              with a case record for staff.
+            </p>
+          </li>
+          <li class="tile big">
+            <p class="tile-eyebrow">Cases</p>
+            <h3>Moderation</h3>
+            <p>
+              Warnings, timeouts, kicks and bans with a repeat-offender ladder. Every action is logged,
+              and members can see why it happened instead of guessing.
+            </p>
+          </li>
+          <li class="tile">
+            <h3>Onboarding</h3>
+            <p>Welcomes, goodbyes, auto-roles and a one-button verification gate.</p>
+          </li>
+          <li class="tile">
+            <h3>Community</h3>
+            <p>Polls, reminders, announcements and self-assign role panels.</p>
+          </li>
+          <li class="tile">
+            <h3>Levels &amp; economy</h3>
+            <p>
+              XP for chatting, a weekly leaderboard with a public link, and points you spend in a
+              shop that grants roles.
+            </p>
+          </li>
+          <li class="tile">
+            <h3>Tickets</h3>
+            <p>
+              A panel members press to open a private channel. Staff claim, answer and close it, and
+              the transcript is saved.
+            </p>
+          </li>
+          <li class="tile wide">
+            <div class="wide-copy">
+              <h3>ModMail</h3>
+              <p>
+                A private inbox for people who do not want to post in public. They write in DMs, your
+                staff answer from one channel, and every closed conversation leaves an HTML transcript.
+              </p>
+            </div>
+            <a class="link" href="/dashboard.html">Set it up <span aria-hidden="true">›</span></a>
+          </li>
+          <li class="tile wide">
+            <div class="wide-copy">
+              <h3>Personalisation, and the rest of the small things</h3>
+              <p>
+                Four styled cards with a palette per module, live channel counters, temporary channels,
+                repeating messages, birthdays, achievements, invite tracking and a nickname for the bot
+                in your server. Each one is a switch on the dashboard, not a separate bot.
+              </p>
+            </div>
+            <a class="link" href="/dashboard.html">See the switches <span aria-hidden="true">›</span></a>
+          </li>
+        </ul>
+
+        <div class="showcase">
+          <article class="show-card">
+            <h3>Reads your rules</h3>
+            <p>
+              Point PRISM at your rules channel and it turns the enforceable lines into real checks,
+              quoting each rule so you confirm it. Includes the rule most servers enforce by hand: take
+              the resources, leave, and you cannot come back.
+            </p>
+          </article>
+          <article class="show-card">
+            <h3>Builds the server</h3>
+            <p>
+              Describe it with <code>/prism-build</code> or the dashboard: name, purpose, roughly how
+              many people and any channels you already want. It explains the plan first, then makes the
+              roles, categories, channels, permissions and ticket panel.
+            </p>
+          </article>
+          <article class="show-card">
+            <h3>Website posts, once</h3>
+            <p>
+              Point PRISM at your blog feed, or send a post from your site. Edits update the same
+              Discord message, so a corrected post does not show up twice.
+            </p>
+          </article>
+          <article class="show-card">
+            <h3>Send as PRISM</h3>
+            <p>
+              Write an announcement from the dashboard or with <code>/say</code>, pick a channel and
+              post it as the bot, with or without an embed.
+            </p>
+          </article>
+          <article class="show-card">
+            <h3>Automations that stay quiet</h3>
+            <p>
+              Anti-raid joins, young-account filters, sticky notes, starboards, auto-threads,
+              join-to-create voice rooms and bump reminders. Each one is its own switch.
+            </p>
+          </article>
+          <article class="show-card">
+            <h3>Counting and suggestions</h3>
+            <p>
+              A counting channel that deletes the wrong number and keeps the record, and a suggestion
+              list people vote on with a recorded decision.
+            </p>
+          </article>
+        </div>
+
+        <h3 class="showcase-head">Styled cards, without an image editor</h3>
+        <p class="caption" style="margin-top:8px">
+          Pick a palette, rename the title, preview it, then save. A preview never changes anything
+          live: what you see is built by the same code that posts the real card.
+        </p>
+        <div class="showcase">
+          <article class="show-card">
+            <h3>A palette per section</h3>
+            <p>
+              Welcome, rules, schedule and announcements each keep their own theme, chosen from a
+              catalogue of curated palettes. A theme is an accent colour and a badge: Discord draws the
+              rest of the embed, so nothing here promises a picture it cannot make.
+            </p>
+          </article>
+          <article class="show-card">
+            <h3>Welcome and goodbye</h3>
+            <p>
+              A member joins and gets a card with their name, the server and the live member count,
+              plus up to five buttons to your rules, chat and support.
+            </p>
+          </article>
+          <article class="show-card">
+            <h3>Rules, formatted</h3>
+            <p>
+              Your confirmed rules become one numbered card, with an intro line and a footer. If you
+              have not confirmed any rules yet, PRISM falls back to a list you type yourself.
+            </p>
+          </article>
+          <article class="show-card">
+            <h3>Weekly schedule</h3>
+            <p>
+              One row per activity: day, time, what is happening and an optional tag. Empty rows are
+              dropped on save, so clearing a row is how you delete it.
+            </p>
+          </article>
+        </div>
+
+        <h3 class="showcase-head">Levels, a weekly race and a shop</h3>
+        <div class="showcase">
+          <article class="show-card">
+            <h3>XP you control</h3>
+            <p>
+              Set the XP range per message, how often it can be earned, and which roles and channels
+              earn none. Level-ups are announced where you choose, with a role ladder where only the
+              highest earned role is kept.
+            </p>
+          </article>
+          <article class="show-card">
+            <h3>A leaderboard that resets weekly</h3>
+            <p>
+              Total XP is never wiped. Weekly XP resets on a day and hour you set, in UTC, and the
+              countdown is shown on the board. The reset survives a restart because the boundary is
+              stored, not timed.
+            </p>
+          </article>
+          <article class="show-card">
+            <h3>A public leaderboard link</h3>
+            <p>
+              Claim a short address like <code>/lb/your-server</code>. Signed-out visitors see display
+              names, levels and XP, and nothing else. If your activation lapses, the link stops
+              resolving instead of going stale.
+            </p>
+          </article>
+          <article class="show-card">
+            <h3>The points shop</h3>
+            <p>
+              Members run <code>/shop</code> and pick from a menu. A purchase takes the points first,
+              grants the role, and refunds if Discord refuses it. You set the cost, optional stock and
+              a per-item cooldown, and every purchase can go to a log channel.
+            </p>
+          </article>
+          <article class="show-card">
+            <h3>Achievements and ranks</h3>
+            <p>
+              <code>/rank</code> shows your level, progress bar, points and the time to the weekly
+              reset. Achievements unlock as members chat and invite, each one announced once.
+            </p>
+          </article>
+        </div>
+
+        <h3 class="showcase-head">The utilities that save a moderation channel</h3>
+        <div class="showcase">
+          <article class="show-card">
+            <h3>Live channel counters</h3>
+            <p>
+              A voice channel whose name is rewritten to a live number: members, boosts, or a figure
+              you update by hand. Discord rate-limits renames, so a name is only rewritten when the
+              number actually changed.
+            </p>
+          </article>
+          <article class="show-card">
+            <h3>Temporary channels</h3>
+            <p>
+              <code>/temp-channel</code> makes a channel that deletes itself. The expiry is stored as a
+              task, so a restart still deletes it rather than leaving it behind.
+            </p>
+          </article>
+          <article class="show-card">
+            <h3>Timed messages</h3>
+            <p>
+              <code>/timed-message</code> posts the same message on a repeating schedule. The pending
+              list is on the dashboard, so you cancel one without hunting for the original command.
+            </p>
+          </article>
+          <article class="show-card">
+            <h3>Embeds and search</h3>
+            <p>
+              <code>/embed</code> builds a formatted message from a form, with Discord's real limits
+              enforced before it is sent. <code>/search</code> finds a member, channel, role or emoji
+              without opening a second app.
+            </p>
+          </article>
+          <article class="show-card">
+            <h3>Birthdays, invites, role panels</h3>
+            <p>
+              <code>/birthday</code> stores a date without asking for a year and posts once on the day.
+              Invite tracking compares invite uses against a snapshot, and role panels let members pick
+              their own roles.
+            </p>
+          </article>
+        </div>
+
+        <h3 class="showcase-head">Social alerts <span class="soon">coming soon</span></h3>
+        <div class="showcase">
+          <article class="show-card">
+            <h3>Follow an account, not a platform</h3>
+            <p>
+              RSS, podcasts, YouTube and Reddit need no approval. Twitch, Bluesky and Kick need app
+              credentials but no review. X, TikTok and Instagram each sit behind a paid tier or a
+              company review, so they are only delivered for a buyer who already has that access.
+            </p>
+          </article>
+          <article class="show-card">
+            <h3>Written down before it is promised</h3>
+            <p>
+              The plan covers what each platform actually allows, what already exists to build on, how
+              it would be phased, and what is explicitly not promised. Nothing in it is switched on in
+              the bot today.
+            </p>
+            <p><a class="link" href="social-alerts-plan.pdf">Read the plan (PDF) <span aria-hidden="true">›</span></a></p>
+          </article>
+        </div>
+
+        <p class="caption">
+          Looking for a command? Run <code>/prism-cmds</code> in your server, or open the dashboard.
+          There is a <a href="features.html">generated list of every feature</a>, read straight from the code.
+        </p>
+      </div>
+    </section>
+
+    <section id="start" class="section">
+      <div class="wrap">
+        <h2>Set up in four steps.</h2>
+        <p class="sub">You need to own the server or have the Manage Server permission.</p>
+        <ol class="steps">
+          <li><h3>Sign in</h3><p>Continue with Discord. PRISM reads only which servers you manage, so it can show the right ones.</p></li>
+          <li><h3>Add the bot</h3><p>Pick your server from the list and approve the short permission list. PRISM joins straight away and the dashboard opens on it.</p></li>
+          <li><h3>Request activation</h3><p>Press one button on your server's page. The owner sees the request in their panel.</p></li>
+          <li><h3>Everything unlocks</h3><p>Once it is switched on, every command, module and setting is live. Turn on only the parts you want.</p></li>
+        </ol>
+      </div>
+    </section>
+
+    <section id="order" class="section soft">
+      <div class="wrap">
+        <p class="kicker">Custom orders</p>
+        <h2>Want a bot built for your server?</h2>
+        <p class="sub order-lead">
+          PRISM already handles the everyday work. If you want it changed, extended or made
+          entirely yours, pick what you need below. The page fills in your email for you, so you
+          send one message with your choices already written.
+        </p>
+
+        <div class="order-builder" id="order-builder">
+          <fieldset class="order-group">
+            <legend>What you want built</legend>
+            <p class="order-hint">Tick anything that applies. Nothing is charged here; this only builds the email.</p>
+
+            <div class="order-picks">
+              <label class="pick">
+                <input type="checkbox" name="build" value="Custom commands and workflows" checked>
+                <span>
+                  <strong>Custom commands and workflows</strong>
+                  <em>Commands, buttons and menus written for how your server already runs.</em>
+                </span>
+              </label>
+
+              <label class="pick">
+                <input type="checkbox" name="build" value="Private dashboard and staff tools">
+                <span>
+                  <strong>Private dashboard and staff tools</strong>
+                  <em>A dashboard only your team can open, with the panels your staff actually use.</em>
+                </span>
+              </label>
+
+              <label class="pick">
+                <input type="checkbox" name="build" value="Your own branding">
+                <span>
+                  <strong>Your own branding</strong>
+                  <em>Your bot's name, picture, colours and wording instead of PRISM's.</em>
+                </span>
+              </label>
+
+              <label class="pick">
+                <input type="checkbox" name="build" value="Source code handed to you">
+                <span>
+                  <strong>The source code, handed to you</strong>
+                  <em>Full code and setup notes, so you can run and change it yourself.</em>
+                </span>
+              </label>
+
+              <label class="pick">
+                <input type="checkbox" name="build" value="Published by PRISM">
+                <span>
+                  <strong>Published by PRISM</strong>
+                  <em>I host it and keep it online so you do not have to run a server.</em>
+                </span>
+              </label>
+
+              <label class="pick">
+                <input type="checkbox" name="build" value="Move an existing bot's setup over">
+                <span>
+                  <strong>Move an existing bot's setup over</strong>
+                  <em>Carl-bot, MEE6, Dyno and friends mapped across, so you do not re-pick every channel and role.</em>
+                </span>
+              </label>
+
+              <label class="pick">
+                <input type="checkbox" name="build" value="Something else">
+                <span>
+                  <strong>Something else</strong>
+                  <em>Describe it in the box further down.</em>
+                </span>
+              </label>
+            </div>
+          </fieldset>
+
+          <div class="order-grid">
+            <label class="order-field">
+              <span>Your server name</span>
+              <input type="text" name="server" placeholder="e.g. Quiet Corner" autocomplete="off">
+            </label>
+            <label class="order-field">
+              <span>Server size (roughly)</span>
+              <select name="size">
+                <option value="Under 100 members">Under 100 members</option>
+                <option value="100 - 1,000 members" selected>100 - 1,000 members</option>
+                <option value="1,000 - 10,000 members">1,000 - 10,000 members</option>
+                <option value="Over 10,000 members">Over 10,000 members</option>
+              </select>
+            </label>
+            <label class="order-field">
+              <span>How soon</span>
+              <select name="when">
+                <option value="No rush">No rush</option>
+                <option value="Within a month" selected>Within a month</option>
+                <option value="As soon as possible">As soon as possible</option>
+              </select>
+            </label>
+            <label class="order-field">
+              <span>Branding, if you want your own</span>
+              <input type="text" name="branding" placeholder="Name, colours, a link to a picture" autocomplete="off">
+            </label>
+          </div>
+
+          <label class="order-field order-wide">
+            <span>Anything else</span>
+            <textarea name="notes" rows="4" placeholder="The parts of your current setup that must keep working, bots you are replacing, or rules you always enforce."></textarea>
+          </label>
+
+          <div class="order-actions">
+            <button class="btn" type="button" id="order-send">Order via Email</button>
+            <a class="link" href="https://discord.gg/wRyCRF75At" target="_blank" rel="noopener noreferrer">
+              or ask first on Discord <span aria-hidden="true">›</span>
+            </a>
+          </div>
+
+          <p class="order-note">
+            This opens your email app with everything above already written. Nothing is sent
+            until you press send there. If no mail app opens, copy the address instead:
+            <strong>sxxiii.editz@gmail.com</strong>
+          </p>
+          <div class="order-fallback" id="order-fallback" hidden>
+            <p><strong>If nothing opened,</strong> copy this into an email to
+              sxxiii.editz@gmail.com:</p>
+            <textarea id="order-copy" rows="10" readonly></textarea>
+            <button class="btn secondary" type="button" id="order-copy-btn">Copy the text</button>
+            <p class="order-copied" id="order-copied" hidden>Copied.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="safety" class="section">
+      <div class="wrap">
+        <h2>Safe by default.</h2>
+        <p class="sub">All checks happen on our server. Changing the page in your browser cannot get anyone in.</p>
+        <ul class="facts">
+          <li><h3>Sign-in checked twice</h3><p>Discord confirms who you are. Then our server checks that you own the server or can manage it.</p></li>
+          <li><h3>Forms cannot be faked</h3><p>Every change needs a private token from your session. Other websites cannot send it for you.</p></li>
+          <li><h3>Owner decides who runs</h3><p>A server only works after the owner activates it. Until then, nothing happens there.</p></li>
+          <li><h3>Text, not pictures</h3><p>PRISM never downloads images or files. A child-safety case tells your staff how to report it.</p></li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="section soft">
+      <div class="wrap close">
+        <h2>Ready when you are.</h2>
+        <p class="sub">Sign in with Discord, add PRISM to your server, then request activation. The owner switches it on and everything unlocks.</p>
+        <div class="cta">
+          <a class="btn" href="/dashboard.html">Continue with Discord</a>
+          <a class="link" href="questions.html">Questions <span aria-hidden="true">›</span></a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <div class="foot-top">
+        <a class="brand" href="#top">
+          <img src="assets/logo/prism-mark.svg" alt="" width="20" height="20">
+          <span>PRISM</span>
+        </a>
+        <nav class="foot-links" aria-label="Footer">
+          <a href="#features">Features</a>
+          <a href="#start">How it works</a>
+          <a href="#safety">Safety</a>
+          <a href="#order">Custom orders</a>
+          <a href="questions.html">Questions</a>
+          <a href="/dashboard.html">Dashboard</a>
+          <a href="https://discord.gg/wRyCRF75At" target="_blank" rel="noopener noreferrer">Support</a>
+          <a href="terms.html">Terms</a>
+          <a href="privacy.html">Privacy</a>
+          <a href="/dashboard.html">Get started</a>
+        </nav>
+      </div>
+      <p class="legal">
+        PRISM only stores names and message text, and only to keep your server safe. Suspected child abuse material is
+        never downloaded or forwarded, and the case tells your staff how to report it. PRISM is a separate project and is not made by Discord.
+      </p>
+      <p class="copy">© 2026 PRISM</p>
+    </div>
+  </footer>
+</body>
+</html>

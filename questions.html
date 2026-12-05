@@ -1,0 +1,522 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Questions — PRISM</title>
+  <meta name="description" content="Answers to the questions people ask before adding PRISM: setup, activation, permissions, what it does about NSFW and child-safety spam, your data, and custom orders.">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="favicon.ico" sizes="any">
+  <link rel="icon" href="assets/logo/prism-mark.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/logo/apple-touch-icon.png">
+  <link rel="canonical" href="https://prismbot.cc.cd/questions.html">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="PRISM">
+  <meta property="og:title" content="Questions — PRISM">
+  <meta property="og:description" content="Setup, permissions, what it does about NSFW and child-safety spam, your data, and custom orders.">
+  <meta property="og:image" content="https://prismbot.cc.cd/assets/social/prism-og-1200x630.png">
+  <meta property="og:url" content="https://prismbot.cc.cd/questions.html">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="legal.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="nav">
+    <div class="nav-inner">
+      <a class="brand" href="/">
+        <img src="assets/logo/prism-mark.svg" alt="" width="22" height="22">
+        <span>PRISM</span>
+      </a>
+      <a class="nav-back" href="/">Back to the site</a>
+    </div>
+  </header>
+
+  <main id="main">
+    <h1>Questions</h1>
+    <p class="updated">Last updated 4 December 2026</p>
+
+    <p class="lead">
+      The things people ask before they add PRISM, answered without the sales voice.
+      If yours is not here, ask in the support server and it will be added.
+    </p>
+
+    <div class="callout">
+      <strong>The short version:</strong> PRISM is free to add. The owner activates each server
+      by hand, so there is a short wait after you add it. It deletes bad messages, bans for
+      child-safety material and NSFW spam, warns and times out for lesser things, and every
+      switch is off until you turn it on.
+    </div>
+
+    <nav class="toc" aria-label="On this page">
+      <p class="toc-title">Jump to</p>
+      <ul>
+        <li><a href="#start">Getting started</a></li>
+        <li><a href="#safety">Keeping the server safe</a></li>
+        <li><a href="#setup">Setting up a server</a></li>
+        <li><a href="#data">Your data</a></li>
+        <li><a href="#orders">Custom orders</a></li>
+        <li><a href="#trouble">When something goes wrong</a></li>
+      </ul>
+    </nav>
+
+    <h2 id="start">Getting started</h2>
+
+    <details>
+      <summary>How much does it cost?</summary>
+      <p>
+        Nothing to add and nothing to run for a normal server. You add the bot, ask for
+        activation, and use it. There is no paid tier hiding features, and no member limit.
+      </p>
+      <p>
+        Custom work is the only thing that costs money: a bot built around your server, your
+        branding, or your own copy of the code. Those are quoted per job over email.
+      </p>
+    </details>
+
+    <details>
+      <summary>How do I add it to my server?</summary>
+      <p>
+        Press <strong>Add to Discord</strong>, pick the server, and approve the permission list.
+        You need to own the server or have <strong>Manage Server</strong>; Discord will not let
+        anyone else add a bot.
+      </p>
+      <p>
+        Then sign in to the dashboard with Discord. It only asks for your username and the list
+        of servers you can manage, nothing else.
+      </p>
+    </details>
+
+    <details>
+      <summary>Why does my server say it is waiting for activation?</summary>
+      <p>
+        Every server is switched on by hand. That is deliberate: it keeps the bot out of servers
+        nobody asked for and means a raid cannot spin up a hundred copies of it.
+      </p>
+      <p>
+        After you add it, open your server's page in the dashboard and send the activation
+        request. You will see <em>pending</em> until the owner approves it. Most requests are
+        handled the same day.
+      </p>
+      <p>
+        While a server is pending, PRISM stores one small settings record and does nothing else.
+        No messages are read, no members are tracked.
+      </p>
+    </details>
+
+    <details>
+      <summary>What permissions does it ask for, and why?</summary>
+      <p>
+        It asks for the permissions a moderation bot genuinely needs: read and send messages,
+        manage messages, timeout members, kick, ban, manage channels and roles for raid
+        lockdown, and read message history so it can scan what was already posted.
+      </p>
+      <p>
+        It does not need Administrator. If you grant it anyway, nothing changes: it still only
+        acts through the switches you turn on.
+      </p>
+    </details>
+
+    <details>
+      <summary>Do I have to use the dashboard?</summary>
+      <p>
+        No. Every part of the bot can be run from Discord with <code>/prism</code>,
+        <code>/prism-cmds</code> and <code>/prism-help</code>. The dashboard is there because
+        picking channels and roles from a web page is faster than typing IDs into a slash
+        command, and because it shows case history and a preview of what the scanner would
+        catch.
+      </p>
+    </details>
+
+    <details>
+      <summary>Can I run it on more than one server?</summary>
+      <p>
+        Yes, but each server is activated separately and each keeps its own settings, cases and
+        levels. Nothing is shared between them.
+      </p>
+    </details>
+
+    <h2 id="safety">Keeping the server safe</h2>
+
+    <details>
+      <summary>What counts as child-safety material here, and what happens?</summary>
+      <p>
+        PRISM looks for the code words and spellings people use to trade it, including
+        <em>cheese pizza</em> and its misspellings, leetspeak and spaced-out versions. A match is
+        an immediate ban.
+      </p>
+      <p>
+        That ban is a floor in the code, not a setting. The dashboard cannot lower it, and a
+        mistaken form save cannot weaken it. The message is deleted, and the case is kept with the
+        reason and the account details.
+      </p>
+      <p>
+        The case tells your staff exactly what to do next: report the account to Discord, and in
+        the US to the NCMEC CyberTipline. PRISM does not file that report for you, and it does not
+        forward the material anywhere.
+      </p>
+      <p>
+        PRISM never downloads an image or a file. It reads the text and the file name, nothing
+        more. If you believe something was wrongly caught, appeal in the support server and a
+        person will review it.
+      </p>
+    </details>
+
+    <details>
+      <summary>What happens when someone posts NSFW spam?</summary>
+      <p>
+        It is a ban on the first message by default. NSFW spam in a normal channel is almost
+        always a hijacked or throwaway account posting links, and leaving it up for a warning
+        means every member sees it.
+      </p>
+      <p>
+        The scanner catches the obvious words, the link shorteners people hide behind them, and
+        the spacing tricks: <em>n u d e s</em>, <em>n-u-d-e-s</em>, <em>p0rn</em>. If your server
+        runs an age-gated channel and you want that channel left alone, there is a switch for it
+        in the moderation settings.
+      </p>
+    </details>
+
+    <details>
+      <summary>What is the "more than twice in a week" rule?</summary>
+      <p>
+        Two offences in seven days stays on the normal ladder: delete, warn, or a timeout,
+        depending on how bad it was. The <strong>third</strong> one escalates, because by then
+        the member is not having a bad day, they are a problem.
+      </p>
+      <ul>
+        <li>An account younger than about three months is <strong>kicked</strong>.</li>
+        <li>
+          A young account that also has no profile picture and no banner is treated as a
+          throwaway and <strong>banned</strong>.
+        </li>
+        <li>An established account gets a week-long timeout instead of a kick.</li>
+      </ul>
+      <p>
+        The threshold, the window, the account age and each of those actions are editable in the
+        dashboard, so you can make it stricter or gentler. The one thing you cannot change is the
+        ban for child-safety material.
+      </p>
+    </details>
+
+    <details>
+      <summary>Will it punish a real member by mistake?</summary>
+      <p>
+        The detection is deliberately narrow on anything that carries a ban. A profile with no
+        picture alone is not treated as a throwaway; it needs a second signal as well, because
+        plenty of real members never upload one.
+      </p>
+      <p>
+        Everything under the ban line is reversible: a timeout can be lifted, a kick can be
+        invited back, and every case is logged with the message that triggered it so you can see
+        exactly what happened. If a rule is catching your community's normal language, add the
+        word to your allow list rather than turning the whole filter off.
+      </p>
+      <p>
+        A ban is the one action that removes someone, so it is never silent: the person gets a
+        direct message with the reason and a private link to ask for another look. That appeal
+        lands with your staff, and approving it lifts the ban. You are not relying on the filter
+        being perfect; you get a second chance to decide.
+      </p>
+    </details>
+
+    <details>
+      <summary>How does the giveaway wheel work, and can I hide the winner?</summary>
+      <p>
+        Start one with <code>/giveaway</code> and members press Enter to join. When the time is
+        up the wheel is drawn for you, the host, and nobody sees the result yet — the channel
+        only says it has been drawn.
+      </p>
+      <p>
+        You then choose <strong>Reveal winner</strong> to announce and ping them, or
+        <strong>Keep it hidden</strong> to leave it unannounced. Both choices are final. The same
+        two buttons are on the Scheduled page of the dashboard, and the draw is recorded either
+        way, so a restart in between does not lose it or pick someone else.
+      </p>
+    </details>
+
+    <details>
+      <summary>Does it check profile pictures for spam accounts?</summary>
+      <p>
+        Partly, and it is honest about the limit. Discord serves a picture as an unreadable
+        coded link, so nothing can tell you what the image shows. What PRISM does know for free
+        is whether an account has no picture at all, and whether the same picture is being used
+        by several accounts in your server within a month — the usual shape of a batch of spam
+        accounts.
+      </p>
+      <p>
+        That shows up as evidence on the case so your staff can see it. It does not ban anyone on
+        its own, because a shared logo is also what a family or a staff team looks like.
+      </p>
+    </details>
+
+    <details>
+      <summary>Can members earn roles, run their own commands or suggest things?</summary>
+      <p>
+        Yes, and each is off until you set it up on the <b>Community</b> page.
+      </p>
+      <p>
+        <b>Level roles</b> reward chatting: reach a level and get a role, with only the highest
+        earned one kept so a long-standing member does not end up wearing the whole ladder.
+      </p>
+      <p>
+        <b>Counting</b> runs a channel where each message is the next number. A wrong number is
+        deleted and the count starts again, and one person cannot count twice in a row.
+      </p>
+      <p>
+        <b>Suggestions</b> turn a message into a voted embed, and a staff member records the
+        decision with <code>/suggestion</code> so the person who made it gets an answer. Votes
+        are a signal, never an automatic yes.
+      </p>
+      <p>
+        <b>Custom commands</b> are saved replies like <code>!rules</code>, with a per-server
+        prefix and a cooldown so one trigger cannot flood a channel. They are text in, text out:
+        a custom command cannot run a command or change a member.
+      </p>
+    </details>
+
+    <details>
+      <summary>What happens to someone who is banned?</summary>
+      <p>
+        Before the ban lands, PRISM messages them the reason, the case number and a link to
+        appeal. The link works without signing in to anything, because they can no longer reach
+        your server. They write why they think it was wrong, once, and it is posted to your
+        ModMail inbox and the Appeals tab of the dashboard.
+      </p>
+      <p>
+        Your staff press <strong>Lift the ban</strong> or <strong>Keep the ban</strong>. Lifting
+        it really unbans them and sends a fresh invite. If their direct messages are closed, the
+        appeal is still created, so you can send them the link another way.
+      </p>
+    </details>
+
+    <details>
+      <summary>Can I preview the rules before they act on anyone?</summary>
+      <p>
+        Yes. <code>/scan</code> tests any phrase you give it and tells you what PRISM would
+        classify it as, so you can check a rule before trusting it.
+      </p>
+      <p>
+        <code>/prism-scan</code> does the other job: it reads your server's channels and roles and
+        suggests a setup from what is already there. Suggestions are never applied on their own;
+        you accept each one in the dashboard.
+      </p>
+    </details>
+
+    <details>
+      <summary>What does "read your rules" actually mean?</summary>
+      <p>
+        Point PRISM at your rules channel and it looks for the rules it can enforce — no NSFW,
+        no advertising, no spam, no links, no harassment, and the one most servers enforce by
+        hand: take the resources, leave, and you cannot come back.
+      </p>
+      <p>
+        Each match is shown as a quote of your own line, next to the switch that would enforce
+        it. Nothing turns on by itself. You tick the ones you agree with and save; the rest stay
+        off. Lines it reads but cannot enforce are listed as read, not enforceable, rather than
+        silently ignored.
+      </p>
+      <p>
+        The ban-on-leave rule stays off until you name at least one role that counts as taking
+        the resources, because an empty list would either ban everyone or ban nobody.
+      </p>
+    </details>
+
+    <h2 id="setup">Setting up, and replacing another bot</h2>
+
+    <details>
+      <summary>Can it build the server for me?</summary>
+      <p>
+        Yes. Run <code>/prism-build</code> or open <b>Build server</b> in the dashboard and
+        describe what you want: a name, what it is for, and roughly how many people will join.
+        PRISM makes the roles, categories, channels, rules text and ticket panel, then wires
+        tickets, welcome, logs and the rules channel to what it actually created.
+      </p>
+      <p>
+        The size you give it changes the result. A small server gets a lean set of channels; a
+        large one gets more rooms. It is safe to run twice: anything whose name already exists is
+        reused, never duplicated, so a half-finished build can be finished later.
+      </p>
+      <p>
+        It starts by explaining what it will ask for and what each channel is for, then asks:
+        how many members, what the server is for, and any channels you already know you want.
+        Nothing is created until you confirm the plan it shows you.
+      </p>
+      <p>
+        One honest limit: it sets up channels, roles and the permissions between them, and it
+        does not make a logo or a server icon. There is no image model in PRISM, so brand
+        artwork stays yours.
+      </p>
+    </details>
+
+    <details>
+      <summary>Does it replace my current bot?</summary>
+      <p>
+        It can, and it is built to move in without your members noticing. PRISM covers
+        moderation, tickets and ModMail, levels with level roles, welcome messages, starboard,
+        sticky notes, auto-threads, giveaways, scheduled posts, custom commands, counting and
+        suggestions. Those are the jobs most servers use several bots for.
+      </p>
+      <p>
+        There is a <a href="features.html">generated list of every feature</a> that is read
+        straight from the bot's own code, so it cannot claim something that is not there.
+      </p>
+      <p>
+        If you want the changeover handled for you, that is a custom order: your existing setup
+        is mapped across so nobody has to re-add roles, re-tune thresholds or re-explain the
+        rules.
+      </p>
+    </details>
+
+    <details>
+      <summary>Can it read another bot's settings and copy them?</summary>
+      <p>
+        Not directly, and no bot can. Other bots keep their settings in private databases that
+        Discord does not expose, so nothing can read them from the outside.
+      </p>
+      <p>
+        What can be copied is what everyone can see: your channels, categories, roles, existing
+        permission overwrites, and the messages those bots post. PRISM reads those and suggests
+        an equivalent setup, which you review and accept. Details only that other bot knows, like
+        its exact warning thresholds, have to be set once by hand.
+      </p>
+    </details>
+
+    <h2 id="data">Your data</h2>
+
+    <details>
+      <summary>What does it store about my members?</summary>
+      <p>
+        Server settings, account names, the text of messages that broke a rule, case records, and
+        a message count if you turn levels on. If you turn ModMail on, it stores the messages
+        members send the bot so staff can answer them.
+      </p>
+      <p>
+        It does not download images or attachments, does not read messages in servers that are
+        not activated, and does not sell or share anything. The
+        <a href="privacy.html">privacy page</a> lists every field.
+      </p>
+    </details>
+
+    <details>
+      <summary>How do I get my data deleted?</summary>
+      <p>
+        Ask in the support server or email the address on the custom orders section. A server's
+        records are removed when the bot is removed and the deletion is confirmed, and you can
+        ask for a specific member's cases or levels to be cleared at any time.
+      </p>
+    </details>
+
+    <details>
+      <summary>Do you keep backups, and where is it hosted?</summary>
+      <p>
+        Settings and cases live in a database on the same machine that runs the bot. Backups are
+        taken so a crash does not lose your setup. Nothing is stored on Discord's side beyond the
+        messages the bot posts.
+      </p>
+    </details>
+
+    <h2 id="orders">Custom orders</h2>
+
+    <details>
+      <summary>What can be built for me?</summary>
+      <p>
+        Anything from a handful of extra commands to a full bot with your own name, picture and
+        wording. Common requests are a private dashboard for your staff team, custom commands and
+        workflows, moving an existing bot's setup over, and being handed the source code so you
+        can run it yourself.
+      </p>
+      <p>
+        If you would rather not run a server, PRISM can host and publish the finished bot for
+        you. Say so in the order and it is included in the quote.
+      </p>
+    </details>
+
+    <details>
+      <summary>Do I get the source code?</summary>
+      <p>
+        If you ask for it, yes. You get the full code and setup notes, and it is yours to run,
+        change and keep. It is delivered to you directly, not through a public repository.
+      </p>
+    </details>
+
+    <details>
+      <summary>How do I order, and how long does it take?</summary>
+      <p>
+        Use the builder on the <a href="/#order">main page</a>: tick what you want, fill in your
+        server, and press <strong>Order via Email</strong>. It opens a draft in your own mail app
+        with everything already written, and nothing is sent until you press send there.
+      </p>
+      <p>
+        Small jobs are usually days. A full bot with a dashboard is a few weeks. The reply to
+        your email will say which, and what it costs, before anything starts.
+      </p>
+    </details>
+
+    <details>
+      <summary>Can I have my own bot name and picture?</summary>
+      <p>
+        Yes. A custom build can carry your name, your avatar, your colours and your wording, so
+        it looks like your project rather than PRISM with a new sticker on it.
+      </p>
+    </details>
+
+    <h2 id="trouble">When something goes wrong</h2>
+
+    <details>
+      <summary>The bot is online but not doing anything.</summary>
+      <p>
+        Nine times out of ten the server is not activated yet, or the feature you expect is still
+        switched off. Check the dashboard overview: it says which of the two it is. If it says
+        active and a switch is on, check that PRISM's role sits above the roles it needs to act
+        on, and that it can see the channel.
+      </p>
+    </details>
+
+    <details>
+      <summary>It says it is missing permissions.</summary>
+      <p>
+        Discord will not let a bot time out, kick or ban a member whose highest role is above the
+        bot's own. Drag PRISM's role up the role list, above the roles you moderate. The dashboard
+        names the exact permission it is missing rather than failing silently.
+      </p>
+    </details>
+
+    <details>
+      <summary>I was banned or timed out and I think it was wrong.</summary>
+      <p>
+        Every case has a number and a reason in the server's case log. Ask a moderator for it and
+        bring it to the support server; a person will look at the message that triggered it.
+      </p>
+    </details>
+
+    <details>
+      <summary>Where do I ask something that is not here?</summary>
+      <p>
+        The <a href="https://discord.gg/wRyCRF75At" target="_blank" rel="noopener noreferrer">support
+        server</a> is the fastest place. Email works too, especially for custom orders:
+        <a href="mailto:sxxiii.editz@gmail.com">sxxiii.editz@gmail.com</a>.
+      </p>
+    </details>
+
+    <div class="still">
+      <p><strong>Still stuck?</strong> Ask in the support server and a real person will answer.</p>
+      <p>
+        <a class="btn" href="https://discord.gg/wRyCRF75At" target="_blank" rel="noopener noreferrer">Join the support server</a>
+      </p>
+    </div>
+  </main>
+
+  <footer>
+    <nav aria-label="Footer">
+      <a href="/">Home</a>
+      <a href="/#features">Features</a>
+      <a href="/#order">Custom orders</a>
+      <a href="terms.html">Terms</a>
+      <a href="privacy.html">Privacy</a>
+      <a href="https://discord.gg/wRyCRF75At" target="_blank" rel="noopener noreferrer">Support</a>
+    </nav>
+    <p>PRISM is a separate project and is not made by Discord.</p>
+  </footer>
+</body>
+</html>

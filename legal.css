@@ -1,0 +1,194 @@
+/* Shared styling for the small legal pages (terms, privacy).
+   Same palette and type as the landing page so the site feels like one thing. */
+
+:root {
+  --ink: #1d1d1f;
+  --ink-2: #5f5f66;
+  --ink-3: #6b6b71;
+  --line: #e6e6eb;
+  --soft: #f5f5f7;
+  --blue: #0066cc;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: #fff;
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  font-size: 17px;
+  line-height: 1.6;
+  letter-spacing: -0.01em;
+  -webkit-font-smoothing: antialiased;
+}
+
+a { color: var(--blue); }
+img { display: block; max-width: 100%; height: auto; }
+
+.skip {
+  position: absolute; left: -9999px; top: 0;
+  background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 0 0 8px 0;
+}
+.skip:focus { left: 0; top: 0; z-index: 10; }
+
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; border-radius: 4px; }
+
+.nav {
+  position: sticky; top: 0; z-index: 5;
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: 1px solid var(--line);
+}
+
+.nav-inner {
+  max-width: 760px; margin: 0 auto; padding: 0 24px; height: 52px;
+  display: flex; align-items: center; gap: 10px;
+}
+
+.brand {
+  display: inline-flex; align-items: center; gap: 7px;
+  color: var(--ink); text-decoration: none;
+  font-size: 14px; font-weight: 600; letter-spacing: 0.02em;
+}
+.brand img { width: 22px; height: 22px; }
+
+.nav-back {
+  margin-left: auto; font-size: 13px; color: var(--ink-2); text-decoration: none;
+}
+.nav-back:hover { color: var(--ink); text-decoration: underline; }
+
+main { max-width: 760px; margin: 0 auto; padding: 56px 24px 72px; }
+
+h1 {
+  font-size: clamp(30px, 4.4vw, 44px);
+  line-height: 1.1; font-weight: 600; letter-spacing: -0.028em;
+  margin: 0 0 10px;
+}
+
+.updated { margin: 0 0 36px; font-size: 14px; color: var(--ink-3); }
+
+h2 {
+  font-size: 21px; line-height: 1.28; font-weight: 600; letter-spacing: -0.018em;
+  margin: 40px 0 10px; padding-top: 22px; border-top: 1px solid var(--line);
+}
+
+h2:first-of-type { border-top: 0; padding-top: 0; margin-top: 32px; }
+
+p { margin: 0 0 14px; }
+
+ul { margin: 0 0 16px; padding-left: 22px; }
+li { margin-bottom: 8px; }
+
+.lead { font-size: 19px; color: var(--ink-2); }
+
+.callout {
+  background: var(--soft); border-radius: 14px; padding: 18px 20px;
+  margin: 0 0 28px; font-size: 15.5px; color: var(--ink-2);
+}
+.callout strong { color: var(--ink); }
+
+footer {
+  border-top: 1px solid var(--line);
+  max-width: 760px; margin: 0 auto; padding: 24px 24px 56px;
+  font-size: 13px; color: var(--ink-3);
+}
+footer nav { display: flex; flex-wrap: wrap; gap: 18px; margin-bottom: 12px; }
+footer a { color: var(--ink-2); text-decoration: none; }
+footer a:hover { text-decoration: underline; }
+
+/* ---------------------------------------------------------------- questions */
+
+.toc {
+  background: var(--soft);
+  border-radius: 14px;
+  padding: 18px 22px;
+  margin: 0 0 10px;
+}
+.toc-title {
+  margin: 0 0 8px !important;
+  font-size: 12px; font-weight: 600; letter-spacing: 0.07em;
+  text-transform: uppercase; color: var(--ink-3);
+}
+.toc ul {
+  margin: 0; padding: 0; list-style: none;
+  display: flex; flex-wrap: wrap; gap: 6px 22px;
+}
+.toc li { margin: 0; font-size: 15px; }
+.toc a { text-decoration: none; }
+.toc a:hover { text-decoration: underline; }
+
+details {
+  border-bottom: 1px solid var(--line);
+  padding: 2px 0;
+}
+details:first-of-type { border-top: 1px solid var(--line); }
+
+summary {
+  cursor: pointer;
+  list-style: none;
+  padding: 17px 30px 17px 0;
+  font-size: 17px;
+  font-weight: 500;
+  letter-spacing: -0.012em;
+  position: relative;
+}
+summary::-webkit-details-marker { display: none; }
+
+/* A plus that becomes a minus. Drawn, not typed, so it never renders as tofu. */
+summary::after {
+  content: "";
+  position: absolute; right: 4px; top: 50%;
+  width: 11px; height: 11px; margin-top: -5.5px;
+  background:
+    linear-gradient(var(--blue), var(--blue)) center / 11px 1.6px no-repeat,
+    linear-gradient(var(--blue), var(--blue)) center / 1.6px 11px no-repeat;
+  transition: transform 0.2s cubic-bezier(0.28, 0.11, 0.32, 1), opacity 0.2s;
+}
+details[open] summary::after {
+  background: linear-gradient(var(--blue), var(--blue)) center / 11px 1.6px no-repeat;
+}
+summary:hover { color: var(--blue); }
+summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 6px; }
+
+details > p,
+details > ul,
+details > ul > li { font-size: 16px; color: var(--ink-2); }
+details > p { padding-right: 24px; }
+details > p:last-child,
+details > ul:last-child { margin-bottom: 20px; }
+details ul { padding-left: 20px; list-style: disc; }
+details li { margin-bottom: 6px; }
+details em { font-style: italic; color: var(--ink); }
+details code {
+  font-size: 14px; background: var(--soft); border-radius: 5px; padding: 1px 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.still {
+  margin-top: 48px;
+  background: var(--soft);
+  border-radius: 16px;
+  padding: 26px 28px;
+}
+.still p { margin: 0 0 12px; font-size: 15.5px; color: var(--ink-2); }
+.still p:last-child { margin: 0; }
+
+.btn {
+  display: inline-block;
+  background: var(--blue);
+  color: #fff;
+  text-decoration: none;
+  font-size: 15px;
+  font-weight: 500;
+  padding: 9px 22px;
+  border-radius: 980px;
+}
+.btn:hover { background: #0071e3; }
+
+@media (max-width: 600px) {
+  .toc ul { display: block; }
+  .toc li { margin-bottom: 6px; }
+}
