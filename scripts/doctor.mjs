@@ -71,8 +71,9 @@ async function main() {
     env.clientSecret ? OK : WARN,
     'Dashboard secret',
     env.clientSecret
-      ? 'DISCORD_CLIENT_SECRET is set, so the dashboard can start.'
-      : 'DISCORD_CLIENT_SECRET is empty, so the dashboard is off and every dashboard link is a dead end.',
+      ? 'DISCORD_CLIENT_SECRET is set, so the dashboard can sign people in.'
+      : 'DISCORD_CLIENT_SECRET is empty. The dashboard still starts and shows a setup page at ' +
+        `${env.dashboardBaseUrl}/dashboard, but nobody can sign in until it is set.`,
   );
 
   if (!env.token || !env.clientId) throw new Stop();

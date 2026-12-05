@@ -164,6 +164,11 @@ const guilds = new Map([
 
 const client = {
   guilds: { cache: guilds, fetch: async (id) => guilds.get(id) ?? null },
+  // This stand-in represents a connected bot. Without it the dashboard treats
+  // the empty cache as "offline" and stops polling for a join, which is correct
+  // behaviour but not what this test is about - scripts/test-dashboard-offline.mjs
+  // covers that case.
+  isReady: () => true,
   // The owner-notification path DMs OWNER_DISCORD_ID. Present here so the route
   // exercises the real success path instead of a caught TypeError.
   users: {
@@ -267,10 +272,11 @@ try {
   assert.ok(!joinedBody.joined.includes(INVITE_GUILD), 'a server without the bot is not reported');
   assert.ok(!joinedBody.joined.includes(NO_ACCESS_GUILD), 'someone else\'s server is not reported');
 
-  // 2b. A missing CLIENT_ID must explain itself, not render a dead link.
+  // 2b. /setup-error only has a page to show when something is actually missing.
+  // With every value configured it is a plain redirect, not a dead end.
   const setupError = await get('/setup-error');
-  assert.equal(setupError.status, 503);
-  assert.ok(setupError.text.includes('CLIENT_ID'), 'setup error names the missing value');
+  assert.equal(setupError.status, 302, '/setup-error redirects when nothing is missing');
+  assert.equal(setupError.location, '/dashboard', 'and points at the real entry point');
 
   // 2c. The published site is served from the same process, so the marketing
   // pages and the dashboard share one origin. This is what replaced the separate

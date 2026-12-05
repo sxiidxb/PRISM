@@ -1,3 +1,5 @@
+import { env } from '../config.js';
+
 const ACTION_LABELS = {
   none: 'Log only',
   delete: 'Delete message',
@@ -167,12 +169,16 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:0 0 30px}
  * script need the hash for it.
  */
 function shell({ title, body, user, script = null }) {
+  // Signed out, `/guilds` needs a session and would bounce the visitor through
+  // OAuth. The brand should go somewhere that always renders, so it points at
+  // the entry page instead of at a page that redirects.
+  const home = user ? '/guilds' : '/';
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)} · PRISM</title><style>${STYLE}</style></head>
 <body>
 <header class="top">
-  <a class="brand" href="/guilds"><span class="ring">P</span> PRISM</a>
+  <a class="brand" href="${home}"><span class="ring">P</span> PRISM</a>
   <div class="who">${
     user
       ? `<span>${esc(user.username)}</span><!--OWNER_LINK--><a href="/logout">Sign out</a>`
@@ -310,7 +316,7 @@ function nav(guildId, active, { locked = false } = {}) {
  * driven by that list. So this page states the order plainly instead of just
  * offering a button.
  */
-export function landingPage({ error, configured }) {
+export function landingPage({ error, configured, offline = null }) {
   return shell({
     title: 'Sign in',
     user: null,
@@ -320,6 +326,12 @@ export function landingPage({ error, configured }) {
   <div class="phonetic">/ˈprɪzəm/</div>
   <p class="tag">A moderation bot that scans for violations with quiet, focused precision.</p>
   ${error ? `<div class="banner bad">${esc(error)}</div>` : ''}
+  ${
+    offline
+      ? `<div class="banner bad"><strong>PRISM is not connected to Discord.</strong> ${esc(offline)}<br>
+         Signing in still works, and the owner panel still activates servers.</div>`
+      : ''
+  }
   ${
     configured
       ? '<a class="btn" href="/login">Continue with Discord</a>'
@@ -336,7 +348,48 @@ export function landingPage({ error, configured }) {
   });
 }
 
-export function guildPickerPage({ user, guilds, botGuildIds, licenses = {}, flash, inviteBase }) {
+/**
+ * Shown when the dashboard process is up but cannot offer sign-in.
+ *
+ * This is a setup problem, not a user problem, and the previous behaviour was to
+ * disable the dashboard entirely and leave a console warning. That made the page
+ * a dead end at the exact moment the person was trying to configure it. The page
+ * now names the missing value and what it unlocks, and says what still works.
+ */
+export function setupPage({ missing = [], offlineReason = null } = {}) {
+  const secure = env.dashboardBaseUrl.startsWith('https://');
+  return shell({
+    title: 'Finish setup',
+    user: null,
+    body: `
+<div class="hero">
+  <div class="brand"><span class="ring">P</span> PRISM</div>
+  <div class="phonetic">setup</div>
+  <p class="tag">The dashboard is running on <strong>${esc(env.dashboardBaseUrl)}</strong>. A few values in <code>.env</code> are still empty, so sign-in and the owner panel cannot work yet.</p>
+  ${offlineReason ? `<div class="banner bad">${esc(offlineReason)}</div>` : ''}
+  ${
+    missing.length
+      ? `<div class="banner bad">Missing: <strong>${esc(missing.join(', '))}</strong></div>`
+      : '<div class="banner bad">Something is still wrong with the sign-in settings. Check the redirect URL below.</div>'
+  }
+  <ol class="steps signin-steps">
+    <li><h3><code>DISCORD_CLIENT_SECRET</code></h3><p>Developer Portal &rarr; your app &rarr; OAuth2 &rarr; Client Secret. Sign-in cannot work without it, and the owner panel is only reachable through sign-in.</p></li>
+    <li><h3><code>CLIENT_ID</code></h3><p>Developer Portal &rarr; General Information &rarr; Application ID. The Add PRISM button and the sign-in redirect both need it.</p></li>
+    <li><h3>Redirect URL</h3><p>Under OAuth2 &rarr; Redirects, add this exactly, including the path and no trailing slash: <code>${esc(env.dashboardBaseUrl)}/callback</code></p></li>
+    <li><h3>Restart</h3><p>Save <code>.env</code>, stop the process and start it again. This page becomes the sign-in page, and signing in as the owner reaches <code>/admin</code>, where servers are activated.</p></li>
+  </ol>
+  <p class="muted" style="margin-top:22px;font-size:13px">
+    ${
+      secure
+        ? 'This address is HTTPS, so the sign-in cookie is sent securely.'
+        : `The sign-in cookie is not marked secure because this address is not HTTPS. That is expected on localhost, and fine for a browser on this machine.`
+    }
+  </p>
+</div>`,
+  });
+}
+
+export function guildPickerPage({ user, guilds, botGuildIds, licenses = {}, flash, inviteBase, isOwnerView = false, offline = null }) {
   // The add button goes through /invite so the target opens in a new tab and this
   // page stays put. It then polls, so the card flips from "Not added" to "Manage"
   // on its own instead of needing a manual refresh the person will not know to do.
@@ -350,7 +403,7 @@ export function guildPickerPage({ user, guilds, botGuildIds, licenses = {}, flas
         .map(
           (guild) => `
       <div class="card guildcard" data-guild="${esc(guild.id)}"${
-        botGuildIds.has(guild.id) ? '' : ' data-missing="1"'
+        !offline && !botGuildIds.has(guild.id) ? ' data-missing="1"' : ''
       }>
         <div class="name">${
           guild.icon
@@ -364,7 +417,12 @@ export function guildPickerPage({ user, guilds, botGuildIds, licenses = {}, flas
               <a class="btn secondary" href="/g/${guild.id}">Manage</a>`
               : `<span class="pill warn">Waiting for owner</span>
               <a class="btn secondary" href="/g/${guild.id}/activation">Request activation</a>`
-            : `<span class="pill warn">Not added</span>
+            : offline
+              ? // The cache is empty because the bot is not connected, so "not
+                // added" would be a guess. Say what is actually known.
+                `<span class="pill off">Unknown while offline</span>
+              <a class="btn secondary" href="/invite?guild=${esc(guild.id)}" target="_blank" rel="noopener noreferrer">Add PRISM</a>`
+              : `<span class="pill warn">Not added</span>
               ${inviteFor(guild.id)}`
         }
       </div>`,
@@ -373,8 +431,9 @@ export function guildPickerPage({ user, guilds, botGuildIds, licenses = {}, flas
     : '<div class="card"><p class="muted" style="margin:0">No servers where you have Manage Server.</p></div>';
 
   // Only poll when something is missing, so a fully set-up account is not making
-  // requests in the background for no reason.
-  const missing = guilds.some((guild) => !botGuildIds.has(guild.id));
+  // requests in the background for no reason. Not while offline: every card would
+  // look "missing", and polling cannot make the bot appear.
+  const missing = !offline && guilds.some((guild) => !botGuildIds.has(guild.id));
 
   return shell({
     title: 'Your servers',
@@ -383,6 +442,21 @@ export function guildPickerPage({ user, guilds, botGuildIds, licenses = {}, flas
 <h1>Choose a server</h1>
 <p class="sub">Sign in, add PRISM, then request activation. The owner switches the server on and every command and setting unlocks.</p>
 ${flashHtml(flash)}
+${
+  offline
+    ? `<div class="banner bad"><strong>PRISM is not connected to Discord.</strong> ${esc(offline)}<br>
+       The dashboard still works. Activation is done from the owner panel, and changes save now and apply when the bot reconnects.</div>`
+    : ''
+}
+${
+  isOwnerView
+    ? `<div class="card" style="margin-bottom:18px;border-color:var(--green-dim)">
+         <h3>Owner</h3>
+         <p style="margin:0 0 12px">You sign in as the bot owner. This is where you switch other servers on — by id or by name, whether or not PRISM has been invited there yet.</p>
+         <a class="btn" href="/admin">Open the owner panel</a>
+       </div>`
+    : ''
+}
 ${inviteBase ? '' : '<div class="banner bad">CLIENT_ID is not set, so PRISM cannot build an invite link. Add it to .env and restart.</div>'}
 <div class="grid">${cards}</div>
 ${

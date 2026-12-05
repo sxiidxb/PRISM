@@ -79,10 +79,29 @@ export const env = {
   supportServerUrl: process.env.SUPPORT_SERVER_URL?.trim() || '',
 };
 
-export function assertEnv() {
+/**
+ * Which settings the bot needs before it can connect at all.
+ *
+ * Separated from `assertEnv` so the process can start the dashboard first and
+ * report what is missing on that page, instead of dying with a bare console
+ * message and nothing to click.
+ */
+export function missingEnv() {
   const missing = [];
   if (!env.token) missing.push('DISCORD_TOKEN');
   if (!env.clientId) missing.push('CLIENT_ID');
+  return missing;
+}
+
+/** A one-line sentence naming what is missing, or null when nothing is. */
+export function describeMissing() {
+  const missing = missingEnv();
+  if (!missing.length) return null;
+  return `Missing ${missing.join(' and ')} in .env.`;
+}
+
+export function assertEnv() {
+  const missing = missingEnv();
   if (missing.length) {
     console.error(
       `Missing required environment values: ${missing.join(', ')}.\n` +

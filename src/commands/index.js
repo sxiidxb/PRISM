@@ -18,11 +18,14 @@ import { messageCommands } from './say.js';
 import { modmailCommands } from './modmail.js';
 import { scheduleCommands } from './schedule.js';
 import { suggestionCommands } from './suggestions.js';
+import { startCommands } from './start.js';
 import build from './build.js';
 
 export const commands = [
   // Core first: /prism, /prism-cmds and /prism-help lead the list.
   ...coreCommands,
+  // Owner-only, but listed here so the owner finds it with the other core commands.
+  ...startCommands,
   setup,
   config,
   caseCommand,

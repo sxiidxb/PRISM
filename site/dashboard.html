@@ -8,16 +8,34 @@
 <link rel="icon" href="favicon.ico">
 <link rel="stylesheet" href="styles.css">
 <style>
-  .muted{color:var(--ink-3);font-size:14px;max-width:62ch;margin:22px auto 0}
-  .muted code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.95em;background:rgba(127,127,127,.12);padding:1px 5px;border-radius:4px}
-  .wrap.close h1{font-size:clamp(26px,3vw,34px)}
-  .steps{max-width:62ch;margin:30px auto 0;text-align:left;padding:0;list-style:none;counter-reset:s}
-  .steps li{counter-increment:s;position:relative;padding:0 0 20px 46px;color:var(--ink-2)}
-  .steps li::before{content:counter(s);position:absolute;left:0;top:-2px;width:28px;height:28px;border-radius:50%;
-    display:grid;place-items:center;font-size:13px;font-weight:600;color:var(--ink);background:rgba(127,127,127,.14)}
-  .steps strong{color:var(--ink);display:block;margin-bottom:3px}
-  .note{max-width:62ch;margin:26px auto 0;padding:16px 18px;text-align:left;border-radius:14px;
-    background:rgba(127,127,127,.08);border:1px solid rgba(127,127,127,.16);font-size:14px;color:var(--ink-2)}
+  /* Page-local classes are prefixed `dash-` on purpose. The site's stylesheet
+     already defines `.steps` as a four-column grid of cards, and reusing that
+     name here silently flattened this page's vertical list into three cramped
+     columns. A shared name is a shared rule; a local layout needs a local class. */
+  .wrap.close{max-width:720px;margin:0 auto}
+  .wrap.close .sub{margin-left:auto;margin-right:auto;text-align:center}
+  .dash-steps{max-width:62ch;margin:34px auto 0;text-align:left;padding:0;list-style:none;counter-reset:s}
+  .dash-steps li{
+    counter-increment:s;position:relative;display:block;padding:0 0 22px 48px;
+    color:var(--ink-2);font-size:16px;line-height:1.55;border:0;
+  }
+  .dash-steps li:last-child{padding-bottom:0}
+  .dash-steps li::before{
+    content:counter(s);position:absolute;left:0;top:-2px;width:30px;height:30px;border-radius:50%;
+    display:grid;place-items:center;font-size:13px;font-weight:600;color:var(--ink);
+    background:rgba(127,127,127,.14);
+  }
+  /* Only the leading title is a block. A <strong> inside the sentence ("press
+     Request activation") must stay inline, or the sentence breaks in two. */
+  .dash-steps li > strong:first-child{color:var(--ink);display:block;margin-bottom:4px;font-size:17px}
+  .dash-steps code,.dash-note code{
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;
+    background:rgba(127,127,127,.12);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere;
+  }
+  .dash-note{max-width:62ch;margin:30px auto 0;padding:16px 18px;text-align:left;border-radius:14px;
+    background:rgba(127,127,127,.08);border:1px solid rgba(127,127,127,.16);font-size:14px;
+    color:var(--ink-2);line-height:1.55}
+  .dash-cta{display:flex;flex-wrap:wrap;gap:14px 22px;justify-content:center;align-items:center;margin-top:34px}
 </style>
 </head>
 <body>
@@ -44,7 +62,7 @@
         bot, so there is no dashboard to open here yet.
       </p>
 
-      <ol class="steps">
+      <ol class="dash-steps">
         <li>
           <strong>Add PRISM to your server</strong>
           The button below opens Discord's normal install screen. You need Manage Server in the
@@ -54,7 +72,8 @@
           <strong>Open the dashboard where the bot runs</strong>
           Self-hosting? It is <code>http://127.0.0.1:3000/dashboard.html</code> on the machine
           running the bot. On a host it is <code>https://your-address/dashboard.html</code>, set
-          by <code>DASHBOARD_BASE_URL</code>.
+          by <code>DASHBOARD_BASE_URL</code>. If you run the bot, typing <code>/start-prism</code>
+          in Discord gives you that exact link.
         </li>
         <li>
           <strong>Ask for activation without any of this</strong>
@@ -63,16 +82,18 @@
         </li>
       </ol>
 
-      <div class="cta">
+      <div class="dash-cta">
         <a class="btn" href="https://discord.com/api/oauth2/authorize?client_id=1577699284395229266&amp;permissions=1426899594486&amp;scope=bot%20applications.commands" target="_blank" rel="noopener noreferrer">Add PRISM to Discord</a>
         <a class="link" href="https://discord.gg/wRyCRF75At" target="_blank" rel="noopener noreferrer">Ask in the support server</a>
       </div>
 
-      <p class="note">
-        If you are the person running this site: <code>prismbot.cc.cd</code> currently resolves to
-        GitHub Pages, which can only serve files. Point the domain at the host running the bot, or
-        open the dashboard on the bot's own address. Nothing in your server was changed by this
-        page.
+      <p class="dash-note">
+        Running the bot yourself? The dashboard starts before the Discord login and keeps running
+        even when the token is missing or wrong, so you can still sign in and activate servers from
+        the <strong>Owner panel</strong> at <code>/admin</code>. If you are reading this on
+        <code>prismbot.cc.cd</code>, that address still points at GitHub Pages, which can only serve
+        files. Point it at the host running the bot, or open the dashboard on the bot's own address.
+        Nothing in your server was changed by this page.
       </p>
     </div>
   </section>

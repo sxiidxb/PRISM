@@ -22,6 +22,7 @@ export const CATEGORIES = [
 /** command name -> { category, note } */
 export const COMMAND_META = {
   prism: { category: 'core', note: 'Open the dashboard for this server' },
+  'start-prism': { category: 'core', note: 'Owner only: open the local dashboard' },
   'prism-cmds': { category: 'core', note: 'Browse every command by category' },
   'prism-help': { category: 'core', note: 'A short guided tour' },
   setup: { category: 'core', note: 'First-run setup' },

@@ -36,9 +36,11 @@ Module defaults are per server and only matter once the server is active.
 The order is fixed: sign in, add the bot, request activation, owner approves, everything
 unlocks.
 
-1. **Sign in first.** `/dashboard.html` sends a signed-out visitor into Discord OAuth.
-   Signing in is step one because it is how PRISM learns which servers the person manages;
-   there is nothing to add and nothing to request until it knows that.
+1. **Sign in first.** `/dashboard.html` sends a signed-out visitor to `/dashboard`,
+   which offers sign-in - or, on a machine that is not configured yet, a setup page
+   naming the exact value to add. Signing in is step one because it is how PRISM
+   learns which servers the person manages; there is nothing to add and nothing to
+   request until it knows that.
 2. **Add the bot.** The server list shows each managed server. Servers without PRISM get
    **Add PRISM**, which opens the invite in a new tab. The page polls `/api/joined` and
    moves on to the server's dashboard by itself once the bot has joined.
@@ -96,9 +98,11 @@ npm run doctor            # checks the whole install and says what is wrong, in 
 npm start
 ```
 
-The dashboard starts on `DASHBOARD_HOST:DASHBOARD_PORT` and only when
-`DISCORD_CLIENT_SECRET` is set. Add `DASHBOARD_BASE_URL/callback` as the OAuth redirect
-in the Developer Portal.
+The dashboard starts on `DASHBOARD_HOST:DASHBOARD_PORT` **before** the Discord login
+is attempted, so it is already up when a token is wrong or missing. Sign-in needs
+`DISCORD_CLIENT_SECRET`; without it the entry page becomes a setup page naming the
+missing values instead of a closed port. Add `DASHBOARD_BASE_URL/callback` as the OAuth
+redirect in the Developer Portal.
 
 **Running it on your own computer.** The defaults are already a local setup: with
 `DASHBOARD_HOST=127.0.0.1` and `DASHBOARD_BASE_URL=http://127.0.0.1:3000` the bot serves
@@ -151,7 +155,25 @@ still waits for the owner to approve it, which is the consent gate.
   nothing outside could reach it.
 - The bot retries a login that failed on a network error (up to six tries over about
   four minutes) instead of exiting. A rejected token is not retried, so a wrong token
-  still reports itself immediately.
+  still reports itself immediately. If the login keeps failing the process stays up
+  regardless, because the dashboard is where the error is readable.
+
+### The dashboard while the bot is offline
+
+The dashboard does not wait for Discord. It starts first, and every page that does
+not need a live gateway works without one: signing in, the owner panel, activation,
+and saving settings. A page that does need a guild you are not in says so rather
+than failing.
+
+There are two dashboard addresses and they are not interchangeable:
+
+- **`/prism`** gives a server manager the public address, for a hosted deployment.
+- **`/start-prism`** is owner-only and gives the address on the machine running the
+  bot. That is the one to use locally, and it answers even when the bot is not
+  connected.
+
+If a page shows "PRISM is not connected to Discord", the cache is empty rather than
+your server being unknown. Fix `DISCORD_TOKEN`, restart, and the same page fills in.
 
 ---
 

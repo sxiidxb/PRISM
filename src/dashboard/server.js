@@ -154,10 +154,11 @@ const weekAgo = () => Date.now() - 7 * 86_400_000;
 // ------------------------------------------------------------------ server
 
 export function startDashboard(client) {
-  if (!env.clientSecret) {
-    warn('Dashboard disabled: set DISCORD_CLIENT_SECRET to enable it.');
-    return null;
-  }
+  // The dashboard no longer refuses to start without a client secret. Sign-in
+  // needs one, but the process is still the best place to *say* that: a page
+  // naming the missing value is far more useful than a console warning and a
+  // closed port. Routes that need OAuth render the setup page instead.
+  const canSignIn = Boolean(env.clientSecret && env.clientId);
 
   const app = express();
   app.disable('x-powered-by');
@@ -712,7 +713,21 @@ export function startDashboard(client) {
 
   app.get('/', (req, res) => {
     if (req.session) return res.redirect('/guilds');
-    res.send(render(view.landingPage({ error: typeof req.query.err === 'string' ? req.query.err : null, configured: true }), req));
+    if (!canSignIn) {
+      return res.send(
+        render(view.setupPage({ missing: dashboardMissing(), offlineReason: client.isReady?.() ? null : offlineReason() }), req),
+      );
+    }
+    res.send(
+      render(
+        view.landingPage({
+          error: typeof req.query.err === 'string' ? req.query.err : null,
+          configured: true,
+          offline: client.isReady?.() ? null : offlineReason(),
+        }),
+        req,
+      ),
+    );
   });
 
   /**
@@ -720,27 +735,17 @@ export function startDashboard(client) {
    *
    * A server manager should not have to remember whether the dashboard is a
    * subdomain, a path or a port. `/dashboard.html` is the address printed in the
-   * site's header, its footer and its install page, and it always means "take me
-   * to my servers" - or to sign-in first, if there is no session yet.
+   * site's header, its footer and its install page, so it must always land
+   * somewhere usable.
    *
-   * It is a redirect rather than a second homepage so there is one dashboard
-   * entry point to reason about, and so a signed-in person never lands on a
-   * marketing page by accident.
-   */
-  /**
-   * The dashboard's friendly address.
-   *
-   * A server manager should not have to remember whether the dashboard is a
-   * subdomain, a path or a port. `/dashboard.html` is the address printed in the
-   * site's header, its footer and its install page.
-   *
-   * Signing in is the first step of the flow, so a signed-out visitor is sent
-   * into OAuth rather than being shown a page that asks them to click again. A
-   * signed-in visitor goes to their server list.
+   * It redirects to `/dashboard` rather than straight into OAuth on purpose. A
+   * jump into Discord fails with Discord's own error page when the redirect URL
+   * is not registered yet, which is a dead end; `/dashboard` shows the sign-in
+   * page or the setup page instead, and both say what to fix.
    */
   app.get('/dashboard.html', (req, res) => {
     if (req.session) return res.redirect('/guilds');
-    return res.redirect('/login');
+    return res.redirect('/dashboard');
   });
 
   // Without a session `/dashboard` is the sign-in page; `requireSession` sends
@@ -748,11 +753,17 @@ export function startDashboard(client) {
   // signed out. Signed in, it goes to the server list.
   app.get('/dashboard', (req, res) => {
     if (!req.session) {
+      if (!canSignIn) {
+        return res.send(
+          render(view.setupPage({ missing: dashboardMissing(), offlineReason: client.isReady?.() ? null : offlineReason() }), req),
+        );
+      }
       return res.send(
         render(
           view.landingPage({
             error: typeof req.query.err === 'string' ? req.query.err : null,
             configured: true,
+            offline: client.isReady?.() ? null : offlineReason(),
           }),
           req,
         ),
@@ -762,6 +773,7 @@ export function startDashboard(client) {
   });
 
   app.get('/login', (req, res) => {
+    if (!canSignIn) return res.redirect('/setup-error');
     const state = crypto.randomBytes(24).toString('hex');
     res.cookie('prism_state', state, { ...cookieOptions, maxAge: 10 * 60_000 });
     res.redirect(authorizeUrl(state));
@@ -831,6 +843,10 @@ export function startDashboard(client) {
   });
 
   app.get('/guilds', requireSession, (req, res) => {
+    // `offline` is the single source of truth for "the cache is empty because the
+    // bot is not connected" versus "you really have not added PRISM". Without it
+    // every card would read "Not added" and the Add button would look broken.
+    const offline = client.isReady?.() ? null : offlineReason();
     res.send(render(
       view.guildPickerPage({
         user: req.session,
@@ -841,6 +857,8 @@ export function startDashboard(client) {
         ),
         inviteBase: safeInviteUrl(),
         flash: flashOf(req),
+        isOwnerView: isOwner(req.session.userId, env.ownerId),
+        offline,
       }), req),
     );
   });
@@ -889,15 +907,49 @@ export function startDashboard(client) {
   });
 
   // A visible explanation instead of a dead invite button when CLIENT_ID is not
-  // configured. This is a setup error, not a user error, so it is plain text.
+  // configured. This is a setup error, not a user error, so the page names the
+  // value and offers the same fix list as the sign-in redirect.
   app.get('/setup-error', (req, res) => {
-    res.status(503).send(render(
-      view.errorPage(
-        'The invite link is not configured',
-        'CLIENT_ID is missing from the server environment, so PRISM cannot build an invite link. Add CLIENT_ID to .env and restart, then try again.',
-      ), req),
+    const missing = dashboardMissing();
+    if (!missing.length) return res.redirect('/dashboard');
+
+    res.status(503).send(
+      render(
+        view.setupPage({
+          missing,
+          offlineReason: !env.token
+            ? 'DISCORD_TOKEN is empty, so PRISM is not connected to Discord. The dashboard still runs.'
+            : null,
+        }),
+        req,
+      ),
     );
   });
+
+  /** Values the dashboard needs that are empty. Used by the setup page. */
+  function dashboardMissing() {
+    const missing = [];
+    if (!env.clientSecret) missing.push('DISCORD_CLIENT_SECRET');
+    if (!env.clientId) missing.push('CLIENT_ID');
+    return missing;
+  }
+
+  /**
+   * Why the bot is not connected, in one sentence, or null when it is.
+   *
+   * `client.isReady()` is the honest check: the object exists before login, so
+   * truthiness proves nothing. A missing token is named separately because it is
+   * the fixable cause and the one the operator can act on.
+   */
+  function offlineReason() {
+    if (!env.token) {
+      return 'DISCORD_TOKEN is empty in .env, so the bot has no way to connect. Add it and restart.';
+    }
+    if (!client.isReady?.()) {
+      return 'The bot is starting or the login failed. Check the console for the reason, fix .env, then restart.';
+    }
+    return null;
+  }
 
   app.get('/g/:id', requireSession, requireGuild, requireLicense, (req, res) => {
     const guild = req.guild;
@@ -2665,6 +2717,7 @@ export function startDashboard(client) {
         flash: flashOf(req),
         target,
         stats: { uptime: formatUptime(client) },
+        offline: client.isReady?.() ? null : offlineReason(),
       }), req),
     );
   });

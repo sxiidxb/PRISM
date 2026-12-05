@@ -5,7 +5,7 @@ import {
   GatewayIntentBits,
   Partials,
 } from 'discord.js';
-import { assertEnv, env } from './config.js';
+import { describeMissing, env } from './config.js';
 import { Store } from './store.js';
 import { RaidTracker } from './raid.js';
 import { onMessageCreate } from './handlers/messageCreate.js';
@@ -32,7 +32,20 @@ import { handleTicketChannelDelete } from './services/ticketBuffer.js';
 import { licenseState } from './licensing.js';
 import { EmbedBuilder } from 'discord.js';
 
-assertEnv();
+/**
+ * A missing token no longer stops the process.
+ *
+ * The dashboard is most useful exactly when the bot is not connected: it is how
+ * the owner activates a server, and how anyone diagnoses a bad token. Refusing to
+ * start until Discord accepts the token made that page the one thing you could
+ * not reach while the bot was broken. So the dashboard starts first and the
+ * gateway login is attempted after it. Only the parts that truly need Discord (the
+ * connection itself) are skipped when the token is absent.
+ */
+if (describeMissing()) {
+  console.error(describeMissing());
+  console.error('Add the values to .env, then restart. The dashboard starts anyway, on the address below.');
+}
 
 const client = new Client({
   intents: [
@@ -53,6 +66,13 @@ try {
   process.exit(1);
 }
 client.raid = new RaidTracker();
+
+// The dashboard starts before the gateway login is attempted. It only needs the
+// store and the client object, not a live connection: `client.guilds` is simply
+// empty until Discord answers, and every page that needs a guild already handles
+// an uncached one. Starting it first is what makes `/start-prism` and the owner's
+// activation panel reachable on a machine whose token is wrong or missing.
+client.dashboard = startDashboard(client);
 
 /**
  * Scan a guild shortly after PRISM joins it, and carry over what another bot was
@@ -217,8 +237,6 @@ client.once(Events.ClientReady, async (ready) => {
       err.message,
     );
   }
-
-  client.dashboard = startDashboard(client);
 
   // A host that sleeps the process when idle makes the bot look offline. Pinging
   // our own public health endpoint is enough traffic to stop that. It is skipped
@@ -389,17 +407,39 @@ process.on('SIGTERM', () => shutdown('SIGTERM'));
 const fatalLogin = (message) =>
   /invalid token|tokeninvalid|disallowed intents|unauthorized|401/i.test(String(message ?? ''));
 
-loginWithRetry(() => client.login(env.token), {
-  shouldRetry: (err) => !fatalLogin(err?.message),
-  onRetry: (waitMs, err) => warn(`Login attempt failed (${err.message}); retrying in ${Math.round(waitMs / 1000)}s.`),
-}).catch((err) => {
-  error('Login failed:', err.message);
-  if (/disallowed intents/i.test(err.message)) {
-    error(
-      'Enable "Message Content" and "Server Members" under Bot -> Privileged Gateway Intents in the Developer Portal.',
-    );
-  } else if (fatalLogin(err.message)) {
-    error('The token was rejected. Rotate it in the Developer Portal and update DISCORD_TOKEN in .env.');
+/**
+ * Connect to Discord, or explain why not without exiting.
+ *
+ * The process must survive a failed login now: the dashboard is running and is the
+ * place the owner reads the error and fixes the token. Exiting here would take the
+ * dashboard down with the connection, leaving nothing to click.
+ */
+async function connect() {
+  if (!env.token) {
+    warn('PRISM is not connected to Discord. Add DISCORD_TOKEN to .env and restart to bring it online.');
+    return;
   }
-  process.exit(1);
-});
+
+  try {
+    await loginWithRetry(() => client.login(env.token), {
+      shouldRetry: (err) => !fatalLogin(err?.message),
+      onRetry: (waitMs, err) =>
+        warn(`Login attempt failed (${err.message}); retrying in ${Math.round(waitMs / 1000)}s.`),
+    });
+  } catch (err) {
+    error('Login failed:', err.message);
+    if (/disallowed intents/i.test(err.message)) {
+      error(
+        'Enable "Message Content" and "Server Members" under Bot -> Privileged Gateway Intents in the Developer Portal.',
+      );
+    } else if (fatalLogin(err.message)) {
+      error(
+        'The token was rejected. Fix DISCORD_TOKEN in .env and restart. The dashboard stays up so you can still reach the owner panel.',
+      );
+    } else {
+      error('The dashboard is still running. Fix the connection problem and restart to bring the bot online.');
+    }
+  }
+}
+
+connect();

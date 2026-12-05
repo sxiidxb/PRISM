@@ -135,7 +135,7 @@ export function adminGuildRows(client, store) {
  * so a successful lookup can show a confirmation with the real name before any
  * change is made, rather than a bare id.
  */
-export function adminPage({ user, guilds, requests, audit, flash, target, isOwnerView = true, stats = {} }) {
+export function adminPage({ user, guilds, requests, audit, flash, target, isOwnerView = true, stats = {}, offline = null }) {
   const requestRows = requests.length
     ? requests
         .map(
@@ -257,6 +257,12 @@ export function adminPage({ user, guilds, requests, audit, flash, target, isOwne
 <h1>Owner panel</h1>
 <p class="sub">Switch a server on, look at what is running, and see who asked.</p>
 ${flashHtml(flash)}
+${
+  offline
+    ? `<div class="banner bad"><strong>PRISM is not connected to Discord.</strong> ${esc(offline)}<br>
+       Activation still works and is saved now. Name lookup only sees servers the bot has cached, so use the server id for anything else.</div>`
+    : ''
+}
 <div class="grid" style="margin-bottom:18px">
   <div class="card"><h3>Servers</h3><div class="big">${guilds.length}</div></div>
   <div class="card"><h3>Active</h3><div class="big">${guilds.filter((entry) => entry.license?.active).length}</div></div>
@@ -266,7 +272,7 @@ ${flashHtml(flash)}
 
 <section class="form">
   <h2>Activate a server</h2>
-  <p class="hint">Type the server id, or its name exactly. This is the fastest way to switch a server on without hunting for it below.</p>
+  <p class="hint">Type the server id, or its name exactly. An id always works, even before PRISM is invited there; a name only matches a server PRISM is already in.</p>
   <form method="get" action="/admin">
     ${field(
       'Server id or name',
