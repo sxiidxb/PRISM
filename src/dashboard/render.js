@@ -108,6 +108,7 @@ input[type=checkbox]{accent-color:var(--green);width:16px;height:16px;margin-rig
 .banner.ok{background:#12251a;border-color:#1c4a2c;color:#bdf0cd}
 .banner.bad{background:#2b1616;border-color:#5b2a2a;color:#ffc4c4}
 .banner.info{background:#1b1a26;border-color:#31304a;color:#cfcdf2}
+.banner.warn{background:#2a2210;border-color:#5c4a1f;color:#f4e2b4}
 table{width:100%;border-collapse:collapse;font-size:14px}
 .scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
 th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
@@ -389,7 +390,17 @@ export function setupPage({ missing = [], offlineReason = null } = {}) {
   });
 }
 
-export function guildPickerPage({ user, guilds, botGuildIds, licenses = {}, flash, inviteBase, isOwnerView = false, offline = null }) {
+export function guildPickerPage({
+  user,
+  guilds,
+  botGuildIds,
+  licenses = {},
+  flash,
+  inviteBase,
+  isOwnerView = false,
+  offline = null,
+  tunnel = null,
+}) {
   // The add button goes through /invite so the target opens in a new tab and this
   // page stays put. It then polls, so the card flips from "Not added" to "Manage"
   // on its own instead of needing a manual refresh the person will not know to do.
@@ -446,6 +457,19 @@ ${
   offline
     ? `<div class="banner bad"><strong>PRISM is not connected to Discord.</strong> ${esc(offline)}<br>
        The dashboard still works. Activation is done from the owner panel, and changes save now and apply when the bot reconnects.</div>`
+    : ''
+}
+${
+  tunnel && isOwnerView
+    ? `<div class="card" style="margin-bottom:18px">
+         <h3>Published address</h3>
+         <p style="margin:0 0 10px">
+           <a href="${esc(tunnel.url)}/dashboard.html" target="_blank" rel="noopener noreferrer">${esc(tunnel.url)}</a>
+           <span class="pill ${tunnel.oauth?.stable ? 'on' : 'warn'}" style="margin-left:8px">${tunnel.oauth?.stable ? 'Stable' : 'Changes on restart'}</span>
+         </p>
+         <p class="muted" style="margin:0 0 8px;font-size:13px">${esc(tunnel.oauth?.note ?? '')}</p>
+         ${tunnel.oauth?.redirect ? `<p class="muted" style="margin:0;font-size:13px">OAuth redirect: <code>${esc(tunnel.oauth.redirect)}</code></p>` : ''}
+       </div>`
     : ''
 }
 ${

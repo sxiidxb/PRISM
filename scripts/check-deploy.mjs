@@ -50,7 +50,18 @@ for (const key of ['DISCORD_TOKEN', 'CLIENT_ID', 'OWNER_DISCORD_ID']) {
 }
 
 if (!env.DISCORD_CLIENT_SECRET) {
-  warnings.push('DISCORD_CLIENT_SECRET is empty, so the dashboard and the site are disabled.');
+  warnings.push(
+    'DISCORD_CLIENT_SECRET is empty, so nobody can sign in. The process still starts and serves a setup ' +
+      'page; the bot itself is unaffected.',
+  );
+}
+
+// A local address is fine for one machine but wrong for a hosted deploy: the
+// keepalive has nothing public to ping and every link the bot hands out is
+// unreachable from outside. Saying that here is more useful than discovering it
+// from a broken link in Discord.
+if (env.DASHBOARD_BASE_URL && !String(env.DASHBOARD_BASE_URL).startsWith('http')) {
+  failures.push('DASHBOARD_BASE_URL must start with http:// or https://.');
 }
 
 if (env.OWNER_DISCORD_ID && !/^\d{17,20}$/.test(env.OWNER_DISCORD_ID)) {

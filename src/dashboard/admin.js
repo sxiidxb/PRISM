@@ -135,7 +135,7 @@ export function adminGuildRows(client, store) {
  * so a successful lookup can show a confirmation with the real name before any
  * change is made, rather than a bare id.
  */
-export function adminPage({ user, guilds, requests, audit, flash, target, isOwnerView = true, stats = {}, offline = null }) {
+export function adminPage({ user, guilds, requests, audit, flash, target, isOwnerView = true, stats = {}, offline = null, tunnel = null }) {
   const requestRows = requests.length
     ? requests
         .map(
@@ -261,6 +261,16 @@ ${
   offline
     ? `<div class="banner bad"><strong>PRISM is not connected to Discord.</strong> ${esc(offline)}<br>
        Activation still works and is saved now. Name lookup only sees servers the bot has cached, so use the server id for anything else.</div>`
+    : ''
+}
+${
+  tunnel
+    ? `<div class="banner ${tunnel.oauth?.stable ? 'ok' : 'warn'}">
+         <strong>Published${tunnel.mode === 'named' ? '' : ' through a quick tunnel'}.</strong>
+         <a href="${esc(tunnel.url)}/dashboard.html" target="_blank" rel="noopener noreferrer">${esc(tunnel.url)}</a>
+         <br>${esc(tunnel.oauth?.note ?? '')}
+         ${tunnel.oauth?.redirect ? `<br><span class="muted">OAuth redirect:</span> <code>${esc(tunnel.oauth.redirect)}</code>` : ''}
+       </div>`
     : ''
 }
 <div class="grid" style="margin-bottom:18px">

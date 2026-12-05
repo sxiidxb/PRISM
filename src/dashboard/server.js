@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import path from 'node:path';
 import express from 'express';
 import { ChannelType, PermissionFlagsBits } from 'discord.js';
 import { env } from '../config.js';
@@ -10,6 +11,7 @@ import * as builderView from './renderBuilder.js';
 import * as licenseView from './renderLicense.js';
 import * as admin from './admin.js';
 import * as siteModule from './site.js';
+import { oauthPlan, readTunnelState } from '../services/cloudflare.js';
 import {
   activateGuild,
   deactivateGuild,
@@ -859,6 +861,7 @@ export function startDashboard(client) {
         flash: flashOf(req),
         isOwnerView: isOwner(req.session.userId, env.ownerId),
         offline,
+        tunnel: currentTunnel(),
       }), req),
     );
   });
@@ -949,6 +952,19 @@ export function startDashboard(client) {
       return 'The bot is starting or the login failed. Check the console for the reason, fix .env, then restart.';
     }
     return null;
+  }
+
+  /**
+   * The tunnel that is currently publishing this machine, if one is fresh.
+   *
+   * Read on every page render rather than cached at startup, because the whole
+   * point is that a quick tunnel's URL is only known once cloudflared prints it.
+   * The staleness rule lives in the helper, so a dead hostname is never shown.
+   */
+  function currentTunnel() {
+    const state = readTunnelState({ file: path.resolve('tunnel.json') });
+    if (!state) return null;
+    return { ...state, oauth: oauthPlan(state.url) };
   }
 
   app.get('/g/:id', requireSession, requireGuild, requireLicense, (req, res) => {
@@ -2718,6 +2734,7 @@ export function startDashboard(client) {
         target,
         stats: { uptime: formatUptime(client) },
         offline: client.isReady?.() ? null : offlineReason(),
+        tunnel: currentTunnel(),
       }), req),
     );
   });

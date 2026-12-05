@@ -13,6 +13,7 @@
     "deploy-commands": "node scripts/deploy-commands.js",
     "doctor": "node scripts/doctor.mjs",
     "check-deploy": "node scripts/check-deploy.mjs",
+    "tunnel": "node scripts/tunnel.mjs",
     "test": "node scripts/run-tests.mjs"
   },
   "dependencies": {

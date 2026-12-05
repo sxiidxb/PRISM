@@ -10,3 +10,8 @@ dist/
 /data/
 .cloud-attachments/
 .freebuff/
+
+# Written by scripts/tunnel.mjs while a Cloudflare tunnel is running. It holds a
+# temporary public hostname for this machine, so it is runtime state, not source.
+/tunnel.json
+/tunnel-config.yml

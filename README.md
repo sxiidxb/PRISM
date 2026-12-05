@@ -175,6 +175,43 @@ There are two dashboard addresses and they are not interchangeable:
 If a page shows "PRISM is not connected to Discord", the cache is empty rather than
 your server being unknown. Fix `DISCORD_TOKEN`, restart, and the same page fills in.
 
+### Publishing the dashboard through Cloudflare
+
+Cloudflare Pages cannot host this. Pages serves static files, and the dashboard is
+served by the running bot process, so a static host can carry `site/` at most. The
+product that works is **Cloudflare Tunnel**, which exposes this machine over HTTPS
+without opening a port or paying for a host:
+
+```bash
+npm run tunnel
+```
+
+That starts a quick tunnel and prints a `*.trycloudflare.com` address. It needs no
+Cloudflare account and works immediately. The catch is that the hostname changes on
+every run, so Discord sign-in only works while that exact URL is registered and the
+tunnel stays up. It is the right choice for opening your own dashboard from a phone
+or another computer; the running address also appears on the owner panel and the
+server picker, with a note when it cannot do sign-in.
+
+For a stable address, use a named tunnel. This needs a one-time login that only you
+can do, because it opens a browser:
+
+```bash
+cloudflared tunnel login
+cloudflared tunnel create prism
+cloudflared tunnel route dns prism dashboard.example.com
+npm run tunnel -- --hostname dashboard.example.com
+```
+
+`tunnel route dns` only edits zones Cloudflare hosts. If your DNS is elsewhere (this
+project's domain is on DNSHE), add the CNAME by hand: the script prints the exact
+`<tunnel-id>.cfargotunnel.com` target to use, proxied. Register
+`https://dashboard.example.com/callback` in the Developer Portal once and set
+`DASHBOARD_BASE_URL` to the same address, so the links the bot hands out point there.
+
+The tunnel is never started by `npm start`. Publishing a private dashboard is a
+decision, not a startup step, so it stays a separate command.
+
 ---
 
 ## Building a server
